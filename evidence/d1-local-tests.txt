@@ -1,0 +1,9 @@
+Wrangler 4.168.0 — local D1 test
+Source: isolated SQLite snapshot via npm application and backup CLI
+Import: 19 commands executed successfully
+Read-back queries: 3 commands executed successfully
+Test expense: 帳單測試
+Amount: 1235
+Reassembled receipt length: 85031 bytes
+Member count: 4
+Migrated legacy session count: 0

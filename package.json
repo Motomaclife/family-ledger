@@ -1,1 +1,20 @@
-{"name":"family-ledger","version":"1.0.0","private":true,"scripts":{"start":"node server.js"},"dependencies":{"express":"^4.21.2","better-sqlite3":"^11.8.1","bcryptjs":"^2.4.3","cookie-parser":"^1.4.7","helmet":"^8.0.0","express-rate-limit":"^7.5.0"},"engines":{"node":">=20"}}
+{
+  "name": "family-ledger",
+  "version": "4.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/integration.js",
+    "test:browser": "node tests/browser.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.7",
+    "helmet": "^8.0.0",
+    "express-rate-limit": "^7.5.0"
+  },
+  "engines": {
+    "node": "24.x"
+  }
+}
