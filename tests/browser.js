@@ -35,7 +35,13 @@ async function main(){
       await page.locator('[name=title]').fill(title);
       await page.locator('[name=amount]').fill(String(amount));
       await page.locator('#categoryGrid button').filter({hasText:'餐飲'}).click();
-      await page.locator('[name=subcategory]').fill('午餐');
+      await page.locator('#categoryGrid button').filter({hasText:'交通'}).click();
+      await page.locator('#subList').selectOption('停車費');
+      await page.locator('#detailList').selectOption('停車費其他');
+      assert.equal(await page.locator('[name=subcategory]').inputValue(),'停車費／停車費其他');
+      await page.locator('#categoryGrid button').filter({hasText:'餐飲'}).click();
+      assert.equal(await page.locator('[name=subcategory]').inputValue(),'');
+      await page.locator('#subList').selectOption('午餐');
       if(photo){
         await page.locator('input[type=file]').setInputFiles('public/icon-192.png');
         await page.locator('.receiptPreview').waitFor();
@@ -76,7 +82,7 @@ async function main(){
     await page.locator('nav [data-page=entry]').click();
     await page.getByRole('button',{name:'☕ 咖啡'}).click();
     assert.equal(await page.locator('[name=category]').inputValue(),'咖啡');
-    assert.deepEqual(await page.locator('#subList option').evaluateAll(options=>options.map(option=>option.value)),['拿鐵','美式']);
+    assert.deepEqual(await page.locator('#subList option').evaluateAll(options=>options.map(option=>option.value)),['','拿鐵','美式','咖啡其他']);
     await page.getByRole('button',{name:'計算機'}).click();
     await page.locator('dialog input').fill('50+25*2');
     await page.getByRole('button',{name:'計算並帶入'}).click();
@@ -111,8 +117,11 @@ async function main(){
     answers.push('測試電費',date);
     await page.getByRole('button',{name:'新增帳單提醒'}).click();
     await page.locator('#reminderSummary').getByText('帳單提醒 · 1 筆已到期').waitFor();
-    answers.push('餐飲','50');
+
     await page.getByRole('button',{name:'分類預算',exact:true}).click();
+    await page.locator('dialog select').selectOption('餐飲');
+    await page.locator('dialog input').fill('50');
+    await page.getByRole('button',{name:'儲存分類預算'}).click();
     await page.locator('nav [data-page=analysis]').click();
     await page.getByText('餐飲 預算剩餘 NT$ -100（超支）').waitFor();
     await page.locator('nav [data-page=settings]').click();

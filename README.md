@@ -36,3 +36,9 @@ npm start
 - [資料備份與緊急回復](docs/06-recovery.md)
 
 手機畫面及測試輸出位於 `evidence/`。可安裝至桌面的是網站 PWA，截圖來自 iPhone 13 尺寸的 Chromium 頁面。
+
+## 分類與預算更新
+
+選擇記帳大類後，第二層下拉選單顯示該類的小類，最下方為該類的其他項目。選取小類後可再指定細項，例如「交通 → 停車費 → 停車費其他」。設定頁的「分類預算」可以選取常見支出類別，再輸入該月份的金額。保留原有分類名稱、舊紀錄與自訂項目。
+
+分類設計參考 [YNAB 非每月支出範本](https://www.ynab.com/templates/non-monthly-expenses) 及 [Goodbudget 年度預算說明](https://goodbudget.com/help/budgeting-with-goodbudget/fill-amounts-annual-goal/)，並依台灣家庭的交通與教育用語整理。

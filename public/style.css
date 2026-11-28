@@ -11,3 +11,5 @@ body[data-theme="灰灰"] .card { background: #fafdff; border-color: #cfd7ed; }
 body[data-theme="金幣"] { background: #fff5da; }
 body[data-theme="金幣"] .card { background: #fffdf3; border-color: #f5d786; }
 #extraSettings button { margin: 4px; }
+
+#detailLabel[hidden]{display:none}
