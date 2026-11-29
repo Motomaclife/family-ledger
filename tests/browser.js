@@ -153,6 +153,10 @@ async function main(){
     await page.locator('nav [data-page=analysis]').click();
     await page.getByText('收入 NT$ 75｜支出 NT$ 0｜結餘 NT$ 75').waitFor();
     await page.locator('nav [data-page=history]').click();
+    await page.locator('nav [data-page=home]').click();
+    assert.equal(await page.locator('#monthIncome').textContent(),'NT$ 75');
+    assert.equal(await page.locator('#monthBalance').textContent(),'NT$ 75');
+    await page.locator('nav [data-page=history]').click();
     const csvEvent=page.waitForEvent('download');
     await page.locator('#export').click();
     const csv=await csvEvent;
