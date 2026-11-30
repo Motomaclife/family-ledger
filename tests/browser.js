@@ -151,6 +151,16 @@ async function main(){
     await page.locator('#save').click();
     await page.locator('#home').waitFor();
     await page.locator('nav [data-page=analysis]').click();
+    for(const tab of ['月度分類支出','預算與實際支出','年度收支趨勢']){
+      await page.getByRole('button',{name:tab,exact:true}).click();
+      await page.locator('#reportBody article').first().waitFor();
+      assert((await page.locator('#reportBody article').first().textContent()).includes('總支出 NT$ 0'));
+    }
+    assert.equal(await page.locator('#reportBody article').count(),13);
+    assert((await page.locator('#reportBody article').first().textContent()).includes('收入 NT$ 75'));
+    const breakdown=await page.evaluate(()=>totals([{kind:'expense',need:'必要',amount:12},{kind:'expense',need:'想要',amount:9},{kind:'expense',need:'',amount:7},{kind:'income',amount:19}]));
+    assert.deepEqual(breakdown,{necessary:12,wanted:9,unknown:7,out:28,income:19});
+    console.log('PASS 三種報表、兒童年度範圍與必要／想要／未標記加總');
     await page.getByText('收入 NT$ 75｜支出 NT$ 0｜結餘 NT$ 75').waitFor();
     await page.locator('nav [data-page=history]').click();
     await page.locator('nav [data-page=home]').click();

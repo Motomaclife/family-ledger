@@ -27,6 +27,15 @@ app.get('/api/users',(req,res)=>res.json(db.prepare('SELECT id,name,pin_hash IS 
 app.post('/api/auth',authLimit,(req,res)=>{const {userId,pin}=req.body||{};if(!Number.isInteger(userId)||!validPin(pin))return res.status(400).json({error:'請輸入 4 至 8 位數 PIN'});const u=db.prepare('SELECT * FROM users WHERE id=?').get(userId);if(!u)return res.status(404).json({error:'找不到成員'});if(u.pin_hash){if(!bcrypt.compareSync(pin,u.pin_hash))return res.status(401).json({error:'PIN 錯誤'});}else{if(process.env.NODE_ENV==='production' && !secretMatches(req.body.setupCode,process.env.LEDGER_SETUP_CODE))return res.status(403).json({error:'首次設定需要管理者提供的設定碼'});const result=db.prepare('UPDATE users SET pin_hash=? WHERE id=? AND pin_hash IS NULL').run(bcrypt.hashSync(pin,12),userId);if(!result.changes)return res.status(409).json({error:'此帳號已設定 PIN，請重新登入'});}setSession(res,u.id);res.json({id:u.id,name:u.name})});
 app.get('/api/me',session,(req,res)=>res.json(req.user));app.post('/api/logout',session,(req,res)=>{db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(req.cookies.ledger_session));res.clearCookie('ledger_session',{path:'/'});res.json({ok:true})});
 function isParent(u){return ['爸爸','媽媽'].includes(u.name)}
+app.get('/api/report-year',session,(req,res)=>{
+  const year=req.query.year;
+  if(typeof year!=='string'||!/^\d{4}$/.test(year))return res.status(400).json({error:'年份錯誤'});
+  const args=[year+'-01-01',year+'-12-31'];
+  const scope=isParent(req.user)?'':' AND user_id=?';
+  if(scope)args.push(req.user.id);
+  res.json(db.prepare(`SELECT substr(spent_on,1,7) AS period,kind,need,SUM(amount) AS amount
+    FROM expenses WHERE spent_on BETWEEN ? AND ? ${scope} GROUP BY period,kind,need`).all(...args));
+});
 app.get('/api/expenses',session,(req,res)=>{const month=req.query.month;if(month&&!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return res.status(400).json({error:'月份格式錯誤'});const clauses=[],args=[];if(month){clauses.push('spent_on>=? AND spent_on<=?');args.push(month+'-01',month+'-31')}if(!isParent(req.user)){clauses.push('e.user_id=?');args.push(req.user.id)}res.json(db.prepare('SELECT e.*,u.name AS owner FROM expenses e JOIN users u ON e.user_id=u.id '+(clauses.length?'WHERE '+clauses.join(' AND '):'')+' ORDER BY spent_on DESC,e.id DESC').all(...args))});
 function clean(body){const {title,category,amount,spent_on,note=''}=body||{};if(typeof title!=='string'||!title.trim()||title.length>100||typeof category!=='string'||!category.trim()||category.length>50||!Number.isSafeInteger(amount)||amount<1||amount>100000000||typeof spent_on!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(spent_on)||!validDate(spent_on)||typeof note!=='string'||note.length>500)return null;return {title:title.trim(),category:category.trim(),amount,spent_on,note:note.trim(),kind:body.kind==='income'?'income':'expense',...Object.fromEntries(['subcategory','payment','beneficiary','need'].map(k=>[k,String(body[k]||'').slice(0,50)]))}}
 app.post('/api/expenses',session,(req,res)=>{const x=clean(req.body);if(!x)return res.status(400).json({error:'資料格式不正確'});const operation=req.body.operation;

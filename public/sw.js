@@ -1,7 +1,7 @@
 'use strict';
-const cacheName='ledger-shell-4-release-405';
-const assets=['/','/style.css?v=403','/app.js?v=403','/catalog.js?v=403','/plus.js?v=403','/complete.js?v=403',
-  '/offline.js?v=403','/release.js?v=403','/manifest.webmanifest','/icon-180.png?v=405',
+const cacheName='ledger-shell-4-release-406';
+const assets=['/','/style.css?v=406','/reports.js?v=406','/app.js?v=406','/catalog.js?v=406','/plus.js?v=406','/complete.js?v=406',
+  '/offline.js?v=406','/release.js?v=406','/manifest.webmanifest','/icon-180.png?v=405',
   '/icon-192.png?v=405','/icon-512.png?v=405','/login-art.png','/hero-parent.png','/hero-child.png',
   '/dad.png','/mom.png','/eason.png','/kyle.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{

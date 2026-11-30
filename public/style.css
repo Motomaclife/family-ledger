@@ -18,3 +18,15 @@ body[data-theme="金幣"] .card { background: #fffdf3; border-color: #f5d786; }
 .cashflow strong { display:block; font-size:clamp(14px,3.8vw,20px); overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
 #monthIncome { color:#27634e; }
 .cashflow #total,.cashflow .negative { color:#ac4058; }
+
+#reportTabs { display:flex; flex-wrap:wrap; gap:6px }
+#reportTabs button { flex:1; min-width:85px; padding:9px 5px; background:#f9e9e7; color:#613c39 }
+#reportTabs button[aria-pressed=true] {background:#9e405a;color:white}
+#reportBody article {padding:.7rem 0;border-bottom:1px solid #efdbd5}
+#reportBody h4,#reportBody p {margin:.35rem 0}
+#reportBody p {font-size:.9rem}
+.reportBar {height:6px;display:flex;overflow:hidden;border-radius:6px}
+.reportBar .necessary {background:#739e90}
+.reportBar .wanted {background:#df91a8}
+.reportBar .unknown {background:#b9b3ac}
+#keypad button {touch-action:manipulation}

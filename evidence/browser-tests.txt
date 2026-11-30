@@ -3,6 +3,7 @@
 > node tests/browser.js
 
 PASS 手機布局、收據、歷史複製、分類連動、年度統計、超支提醒、自訂子分類、計算機、範本、儲蓄與主題
+PASS 三種報表、兒童年度範圍與必要／想要／未標記加總
 PASS 帳單提醒、分類預算、無消費日、月曆帶入、收入與 CSV
 PASS 兒童手機介面、帳號切換與零用錢呈現
 PASS Service Worker 離線重載、IndexedDB 暫存跨重載、自動同步至真實 SQLite
