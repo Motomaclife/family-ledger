@@ -16,6 +16,9 @@ module.exports = function installFinance(app, db, session, isParent, validDate, 
       PRIMARY KEY(plan_id,period)
     );
   `);
+  if(!db.prepare('PRAGMA table_info(plans)').all().some(c=>c.name==='state')){
+    db.exec("ALTER TABLE plans ADD COLUMN state TEXT NOT NULL DEFAULT 'active'");
+  }
   const guard = (req,res,next) => isParent(req.user) ? next() : res.status(403).json({error:'限家長管理'});
   function monthDate(month, day, offset=0) {
     const [y,m]=month.split('-').map(Number);
@@ -45,9 +48,28 @@ module.exports = function installFinance(app, db, session, isParent, validDate, 
     const paid=db.prepare('SELECT paid FROM card_statements WHERE plan_id=? AND period=?').get(p.id,month)?.paid||0;
     return {from,until,due:due>=until?due:monthDate(month,p.due_day,1),total,paid,remaining:total-paid};
   }
+  app.get('/api/card-options',session,(req,res)=>{
+    res.json(db.prepare("SELECT name,state FROM plans WHERE type='card' ORDER BY id").all());
+  });
+  function hasHistory(p){
+    return !!(db.prepare('SELECT 1 FROM card_statements WHERE plan_id=? LIMIT 1').get(p.id) ||
+      db.prepare("SELECT 1 FROM expenses WHERE payment=? OR (category='信用卡' AND subcategory=?) LIMIT 1").get(p.name,p.name));
+  }
+  app.patch('/api/finance/:id/card-state',session,guard,(req,res)=>{
+    const {state,expected}=req.body;
+    if(!['active','inactive','deleted'].includes(state)||!['active','inactive'].includes(expected))
+      return res.status(400).json({error:'卡片狀態錯誤'});
+    const error=db.transaction(()=>{
+      const p=db.prepare("SELECT * FROM plans WHERE id=? AND type='card'").get(req.params.id);
+      if(!p||p.state!==expected)return '卡片狀態已變更，請重新整理';
+      if(state==='deleted'&&hasHistory(p))return '這張卡已有消費或繳款紀錄，可使用停用功能';
+      db.prepare('UPDATE plans SET state=? WHERE id=?').run(state,p.id);
+    })();
+    res.status(error?409:200).json(error?{error}:{ok:true});
+  });
   app.get('/api/finance',session,guard,(req,res)=>{
     if(!validMonth(req.query.month))return res.status(400).json({error:'月份錯誤'});
-    res.json(db.prepare('SELECT * FROM plans ORDER BY type,id').all().map(p=>({...p,statement:statement(p,req.query.month)})));
+    res.json(db.prepare("SELECT * FROM plans WHERE state!='deleted' ORDER BY type,id").all().map(p=>({...p,statement:statement(p,req.query.month),canDelete:p.type==='card'&&!hasHistory(p)})));
   });
   app.post('/api/finance',session,guard,(req,res)=>{
     const {type,name,start,end='',amount=0,cadence='monthly',due_day}=req.body;
@@ -57,14 +79,14 @@ module.exports = function installFinance(app, db, session, isParent, validDate, 
       !['monthly','yearly'].includes(cadence)||!Number.isInteger(due_day)||due_day<1||due_day>31||
       (type==='insurance'&&due_day!==Number(start.slice(-2)))||
       (type==='card'&&end>monthDate(start.slice(0,7),31,1)))return res.status(400).json({error:'請檢查金額與起訖日期'});
-    const row=db.prepare('INSERT INTO plans(type,name,start,end,amount,cadence,due_day) VALUES(?,?,?,?,?,?,?) ON CONFLICT(type,name) DO NOTHING').run(type,name.trim(),start,end,amount,cadence,due_day);
+    const row=db.prepare("INSERT INTO plans(type,name,start,end,amount,cadence,due_day) VALUES(?,?,?,?,?,?,?) ON CONFLICT(type,name) DO UPDATE SET start=excluded.start,end=excluded.end,due_day=excluded.due_day,state='active' WHERE plans.state='deleted'").run(type,name.trim(),start,end,amount,cadence,due_day);
     if(!row.changes)return res.status(409).json({error:'同名項目已存在'});
-    res.status(201).json({id:row.lastInsertRowid});
+    res.status(201).json(db.prepare('SELECT id FROM plans WHERE type=? AND name=?').get(type,name.trim()));
   });
   app.post('/api/finance/:id/pay',session,guard,(req,res)=>{
     const {month,amount,date,expenseId,expected}=req.body;
     const p=db.prepare('SELECT * FROM plans WHERE id=?').get(req.params.id);
-    if(!p||!validMonth(month)||p.type==='loan')return res.status(400).json({error:'期別錯誤'});
+    if(!p||p.state==='deleted'||!validMonth(month)||p.type==='loan')return res.status(400).json({error:'期別錯誤'});
     const result=db.transaction(()=>{
       const s=statement(p,month);
       if(!s||expected!==s.remaining||s.remaining<=0)return '本期金額已更新，請重新整理';

@@ -1,8 +1,8 @@
 'use strict';
-const cacheName='ledger-shell-4-release-408';
-const assets=['/','/style.css?v=408','/reports.js?v=408','/settings.js?v=408','/finance-ui.js?v=408','/app.js?v=408','/catalog.js?v=408','/plus.js?v=408','/complete.js?v=408',
-  '/offline.js?v=408','/release.js?v=408','/manifest.webmanifest','/icon-180.png?v=408',
-  '/icon-192.png?v=408','/icon-512.png?v=408','/login-art.png','/hero-parent.png','/hero-child.png',
+const cacheName='ledger-shell-4-release-409';
+const assets=['/','/style.css?v=409','/reports.js?v=409','/settings.js?v=409','/finance-ui.js?v=409','/app.js?v=409','/catalog.js?v=409','/plus.js?v=409','/complete.js?v=409',
+  '/offline.js?v=409','/release.js?v=409','/manifest.webmanifest','/icon-180.png?v=409',
+  '/icon-192.png?v=409','/icon-512.png?v=409','/login-art.png','/hero-parent.png','/hero-child.png',
   '/dad.png','/mom.png','/eason.png','/kyle.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   await (await caches.open(cacheName)).addAll(assets.map(url=>new Request(url,{cache:'reload'})));

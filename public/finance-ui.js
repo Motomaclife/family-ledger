@@ -1,5 +1,20 @@
 'use strict';
 let financeChoices={};
+let unavailableCards=new Set();
+function cardPayments(){
+  const payment=form.payment,previous=payment.value;
+  const options=new Set(['現金','信用卡','LINE Pay','轉帳','其他',...categoryConfig('信用卡').children,...(financeChoices['信用卡']||[])]);
+  for(const n of unavailableCards)options.delete(n);
+  const original=editing&&expenses.find(x=>x.id===editing);
+  if(original?.payment)options.add(original.payment);
+  payment.replaceChildren(...[...options].map(n=>new Option(n==='信用卡'?'信用卡（未指定卡片）':n,n)));
+  if(options.has(previous))payment.value=previous;
+}
+async function changeCard(p,state){
+  if(state==='deleted'&&!confirm('確定刪除「'+p.name+'」？'))return;
+  await api('/api/finance/'+p.id+'/card-state',{method:'PATCH',body:JSON.stringify({expected:p.state,state})});
+  await refresh();
+}
 const financeTypes={loan:'貸款',card:'信用卡',insurance:'保險與車險'};
 function financeForm(type){
   const d=modal('新增'+financeTypes[type]), group=type==='loan'?'貸款':type==='card'?'信用卡':'保險';
@@ -38,6 +53,8 @@ function payForm(p,month){
 function showPlans(target,plans,month){
   for(const [type,label] of Object.entries(financeTypes)){
     const details=document.createElement('details'),title=document.createElement('summary');title.textContent=label;details.append(title,button('新增'+label,()=>financeForm(type)));
+    const archived=document.createElement('details');
+    if(type==='card'){const label=document.createElement('summary');label.textContent='已停用卡片';archived.append(label)}
     for(const p of plans.filter(x=>x.type===type)){
       const box=document.createElement('article');const strong=document.createElement('strong');strong.textContent=p.name;box.append(strong);const s=p.statement;
       if(!s)line(box,'本月無帳期 · '+p.start+' 起');
@@ -47,8 +64,13 @@ function showPlans(target,plans,month){
         line(box,(s.paid>0&&s.remaining===0?'✓ 已繳納':s.paid?'已繳 '+fmt(s.paid):'未繳')+'｜差額 '+fmt(s.remaining));
         if(s.remaining<0)line(box,'已繳超過目前帳款 '+fmt(-s.remaining));
         if(s.remaining>0)box.append(button(type==='card'?'勾選已繳納':'繳納或連結支出',()=>payForm(p,month)))}
-      details.append(box)
-    }target.append(details)
+      if(type==='card'){
+        const inactive=p.state==='inactive';
+        box.append(button(inactive?'重新啟用':'停用信用卡',()=>changeCard(p,inactive?'active':'inactive')));
+        if(p.canDelete)box.append(button('刪除信用卡',()=>changeCard(p,'deleted')));
+        (inactive?archived:details).append(box);
+      }else details.append(box)
+    }if(archived.querySelector('article'))details.append(archived);target.append(details)
   }
 }
 const earlierSettings=window.plusRefresh;
@@ -56,9 +78,11 @@ let settingsRevision=0;
 window.plusRefresh=async()=>{
   const revision=++settingsRevision,user=me.id,month=$('month').value;
   await earlierSettings();
-  const [allowances,plans]=await Promise.all([api('/api/allowances?month='+month),parent()?api('/api/finance?month='+month):[]]);
+  const [allowances,plans,cardOptions]=await Promise.all([api('/api/allowances?month='+month),parent()?api('/api/finance?month='+month):[],api('/api/card-options')]);
   if(user!==me?.id||month!==$('month').value||revision!==settingsRevision)return;
-  financeChoices=Object.fromEntries([['貸款','loan'],['信用卡','card']].map(([group,type])=>[group,plans.filter(x=>x.type===type).map(x=>x.name)]));renderSubcategories();
+  unavailableCards=new Set(cardOptions.filter(c=>c.state!=='active').map(c=>c.name));
+  financeChoices={'貸款':plans.filter(p=>p.type==='loan').map(p=>p.name),'信用卡':cardOptions.filter(c=>c.state==='active').map(c=>c.name)};
+  renderSubcategories();cardPayments();
   const home=$('homeFinance');home.replaceChildren();
   if(parent()){
     const due=plans.filter(p=>p.type==='insurance'&&p.statement?.remaining>0).sort((a,b)=>a.statement.due.localeCompare(b.statement.due));
@@ -68,9 +92,6 @@ window.plusRefresh=async()=>{
     const balance=expenses.reduce((n,e)=>n+(e.kind==='income'?e.amount:-e.amount),allowance);
     home.className='card';line(home,'本月可用餘額 '+fmt(balance));line(home,'零用錢 '+fmt(allowance)+' ＋ 其他收入 − 支出');
   }
-  const payment=form.payment,previous=payment.value;
-  const cards=new Set([...categoryConfig('信用卡').children,...plans.filter(x=>x.type==='card').map(x=>x.name)]);
-  payment.replaceChildren(...['現金','信用卡','LINE Pay','轉帳','其他',...cards].map(n=>new Option(n==='信用卡'?'信用卡（未指定卡片）':n,n)));if(previous){if(![...payment.options].some(o=>o.value===previous))payment.add(new Option(previous));payment.value=previous}
   const el=$('extraSettings'),items=[...el.children];
   const previousGroups=[...document.querySelectorAll('#settings > details')];
   const groups=['🗂️ 記帳與分類','👛 家庭財務','🎨 外觀與角色','🔐 帳號與 PIN','☁️ 備份與同步'].map((label,i)=>{

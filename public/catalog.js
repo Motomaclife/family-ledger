@@ -29,11 +29,15 @@ function renderSubcategories(){
   const sub=stored;
   const other=category==='其他'?'未分類其他':category+'其他';
   const options=new Set([...catalog,...(financeChoices[category]||[])]);
-  if(sub)options.add(sub);
+  if(category==='信用卡'){
+    for(const name of unavailableCards)options.delete(name);
+    if(unavailableCards.has(sub)&&!(editing&&expenses.some(x=>x.id===editing&&x.category===category&&x.subcategory===sub)))form.subcategory.value='';
+  }
+  if(form.subcategory.value)options.add(form.subcategory.value);
   options.delete(other);
   $('subList').replaceChildren(new Option(category?'請選擇小類':'請先選擇大類',''),
     ...(category?[...options,other].map(x=>new Option(subLabel(x),x)):[]));
-  $('subList').value=sub;
+  $('subList').value=form.subcategory.value;
   $('subList').disabled=!category;
 
 }

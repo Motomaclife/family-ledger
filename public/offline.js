@@ -20,7 +20,7 @@ const offline = (() => {
   const get=key=>store('readonly',s=>s.get(key));
   const put=(key,value)=>store('readwrite',s=>s.put(value,key));
   const getScope=()=>JSON.parse(localStorage.getItem(sessionKey)||'null');
-  const cacheable=url=>/^\/api\/(users|me|expenses|preferences|budget|allowances|recurrences|finance)(?:\?|$)/.test(url);
+  const cacheable=url=>/^\/api\/(users|me|expenses|preferences|budget|allowances|recurrences|finance|card-options)(?:\?|$)/.test(url);
   let syncing;
   async function request(url,opts,network){
     const method=opts.method||'GET';
@@ -46,6 +46,7 @@ const offline = (() => {
       if(method==='GET' && cacheable(url) && scope?.until>Date.now()){
         const cached=await get(scope.id+':'+url);
         if(cached!==undefined)return cached;
+        if(url==='/api/card-options')return [];
         if(url.startsWith('/api/expenses?'))return [];
         if(url.startsWith('/api/budget?'))return {amount:0};
         if(url.startsWith('/api/allowances?'))return [];

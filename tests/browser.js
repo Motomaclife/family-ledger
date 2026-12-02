@@ -47,6 +47,30 @@ async function main(){
     }
     await page.locator('nav [data-page=settings]').click();
     await expand('家庭財務');
+    const cardName='新光媽咪';
+    async function openCards(){
+      const cards=page.locator('#settings details').filter({has:page.locator('summary:text-is("信用卡")')}).last();
+      await cards.evaluate(d=>d.open=true);return cards
+    }
+    await (await openCards()).getByRole('button',{name:'新增信用卡'}).click();
+    await page.getByLabel('項目名稱').fill(cardName);
+    await page.getByLabel('首期帳單起日').fill('2025-01-01');
+    await page.getByLabel('首期結帳日').fill('2025-01-31');
+    await page.locator('dialog').getByRole('button',{name:'儲存',exact:true}).click();
+    await page.locator('#settings article strong').getByText(cardName,{exact:true}).waitFor({state:'attached'});
+    const cardRow=page.locator('#settings article').filter({has:page.locator('strong:text-is("新光媽咪")')});
+    await openCards();await cardRow.getByRole('button',{name:'停用信用卡'}).click();
+    await page.waitForFunction(()=>!Array.from(form.payment.options).some(o=>o.value==='新光媽咪'));
+    await page.locator('nav [data-page=entry]').click();
+    await page.locator('[name=category]').selectOption('信用卡');
+    assert(!(await page.locator('#subList').textContent()).includes(cardName));
+    await page.locator('nav [data-page=settings]').click();
+    await openCards();await page.getByText('已停用卡片',{exact:true}).click();
+    await cardRow.getByRole('button',{name:'重新啟用'}).click();
+    await page.waitForFunction(()=>Array.from(form.payment.options).some(o=>o.value==='新光媽咪'));
+    await openCards();await cardRow.getByRole('button',{name:'刪除信用卡'}).click();
+    await page.waitForFunction(()=>!Array.from(form.payment.options).some(o=>o.value==='新光媽咪'));
+    console.log('PASS 手機停用卡片、隱藏付款與子分類、重新啟用、刪除未使用卡');
     await page.getByText('保險與車險',{exact:true}).click();
     await page.getByRole('button',{name:'新增保險與車險'}).click();
     await page.getByLabel('保單名稱').fill('年度車險');

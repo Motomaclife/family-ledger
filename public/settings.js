@@ -11,6 +11,7 @@ function categoryNames(){return [...new Set([...(prefs.pinnedCategories||[]),...
 function categoryLabel(n){const icon=categoryConfig(n).icon;return (icon.startsWith('data:')?'':icon+' ')+n}
 function ensureCategory(n){if(n&&![...form.category.options].some(o=>o.value===n))form.category.add(new Option(categoryLabel(n),n))}
 function grid(){
+  cardPayments();
   const selected=form.category.value,names=categoryNames();
   form.category.replaceChildren(new Option('選擇大類',''),...names.map(n=>new Option(categoryLabel(n),n)));ensureCategory(selected);form.category.value=selected;
   const box=$('categoryGrid');box.replaceChildren();
