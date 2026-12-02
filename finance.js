@@ -1,0 +1,95 @@
+'use strict';
+
+module.exports = function installFinance(app, db, session, isParent, validDate, validMonth, insertExpense) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS plans(
+      id INTEGER PRIMARY KEY, type TEXT NOT NULL, name TEXT NOT NULL, start TEXT NOT NULL,
+      end TEXT NOT NULL, amount INTEGER NOT NULL, cadence TEXT NOT NULL, due_day INTEGER NOT NULL,
+      UNIQUE(type,name)
+    );
+    CREATE TABLE IF NOT EXISTS policy_payments(
+      expense_id INTEGER PRIMARY KEY REFERENCES expenses(id) ON DELETE CASCADE,
+      plan_id INTEGER NOT NULL REFERENCES plans(id), period TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS card_statements(
+      plan_id INTEGER NOT NULL REFERENCES plans(id), period TEXT NOT NULL, paid INTEGER NOT NULL,
+      PRIMARY KEY(plan_id,period)
+    );
+  `);
+  const guard = (req,res,next) => isParent(req.user) ? next() : res.status(403).json({error:'限家長管理'});
+  function monthDate(month, day, offset=0) {
+    const [y,m]=month.split('-').map(Number);
+    const last=new Date(Date.UTC(y,m+offset,0));
+    last.setUTCDate(Math.min(day,last.getUTCDate()));
+    return last.toISOString().slice(0,10);
+  }
+  function statement(p,month) {
+    const anniversary=p.cadence==='yearly';
+    const due=monthDate(month,p.due_day);
+    if(p.type==='insurance'){
+      if(due<p.start || (p.end && due>p.end) || (anniversary && month.slice(5)!==p.start.slice(5,7)))return null;
+      const paid=db.prepare('SELECT COALESCE(SUM(e.amount),0) n FROM policy_payments a JOIN expenses e ON e.id=a.expense_id WHERE plan_id=? AND period=?').get(p.id,month).n;
+      return {due,total:p.amount,paid,remaining:p.amount-paid};
+    }
+    if(p.type==='loan'){
+      const paid=db.prepare("SELECT COALESCE(SUM(amount),0) n FROM expenses WHERE kind='expense' AND category='貸款' AND subcategory=? AND spent_on BETWEEN ? AND ?").get(p.name,p.start,p.end).n;
+      return {total:p.amount,paid,remaining:p.amount-paid};
+    }
+    const close=Number(p.end.slice(-2));
+    const until=monthDate(month,close);
+    if(until<p.end)return null;
+    const previous=monthDate(month,close,-1);
+    const since=new Date(previous+'T00:00:00Z');since.setUTCDate(since.getUTCDate()+1);
+    const from=month===p.end.slice(0,7)?p.start:since.toISOString().slice(0,10);
+    const total=db.prepare("SELECT COALESCE(SUM(amount),0) n FROM expenses WHERE spent_on BETWEEN ? AND ? AND kind='expense' AND ((category='信用卡' AND subcategory=?) OR ((category!='信用卡' OR subcategory='') AND payment=?))").get(from,until,p.name,p.name).n;
+    const paid=db.prepare('SELECT paid FROM card_statements WHERE plan_id=? AND period=?').get(p.id,month)?.paid||0;
+    return {from,until,due:due>=until?due:monthDate(month,p.due_day,1),total,paid,remaining:total-paid};
+  }
+  app.get('/api/finance',session,guard,(req,res)=>{
+    if(!validMonth(req.query.month))return res.status(400).json({error:'月份錯誤'});
+    res.json(db.prepare('SELECT * FROM plans ORDER BY type,id').all().map(p=>({...p,statement:statement(p,req.query.month)})));
+  });
+  app.post('/api/finance',session,guard,(req,res)=>{
+    const {type,name,start,end='',amount=0,cadence='monthly',due_day}=req.body;
+    if(!['loan','card','insurance'].includes(type)||typeof name!=='string'||!name.trim()||name.length>50||
+      !validDate(start)||((end||type!=='insurance')&&(!validDate(end)||end<start))||
+      !Number.isSafeInteger(amount)||amount<(type==='card'?0:1)||amount>100000000||
+      !['monthly','yearly'].includes(cadence)||!Number.isInteger(due_day)||due_day<1||due_day>31||
+      (type==='insurance'&&due_day!==Number(start.slice(-2)))||
+      (type==='card'&&end>monthDate(start.slice(0,7),31,1)))return res.status(400).json({error:'請檢查金額與起訖日期'});
+    const row=db.prepare('INSERT INTO plans(type,name,start,end,amount,cadence,due_day) VALUES(?,?,?,?,?,?,?) ON CONFLICT(type,name) DO NOTHING').run(type,name.trim(),start,end,amount,cadence,due_day);
+    if(!row.changes)return res.status(409).json({error:'同名項目已存在'});
+    res.status(201).json({id:row.lastInsertRowid});
+  });
+  app.post('/api/finance/:id/pay',session,guard,(req,res)=>{
+    const {month,amount,date,expenseId,expected}=req.body;
+    const p=db.prepare('SELECT * FROM plans WHERE id=?').get(req.params.id);
+    if(!p||!validMonth(month)||p.type==='loan')return res.status(400).json({error:'期別錯誤'});
+    const result=db.transaction(()=>{
+      const s=statement(p,month);
+      if(!s||expected!==s.remaining||s.remaining<=0)return '本期金額已更新，請重新整理';
+      if(p.type==='card'){
+        db.prepare('INSERT OR REPLACE INTO card_statements VALUES(?,?,?)').run(p.id,month,s.total);
+        return;
+      }
+      let id=expenseId;
+      if(expenseId){
+        const e=db.prepare("SELECT amount FROM expenses WHERE id=? AND user_id=? AND kind='expense' AND category IN ('保險','交通')").get(id,req.user.id);
+        if(!e||e.amount>s.remaining||db.prepare('SELECT 1 FROM policy_payments WHERE expense_id=?').get(id))return '紀錄無法沖銷';
+      }else{
+        if(!validDate(date)||!Number.isSafeInteger(amount)||amount<1||amount>s.remaining)return '付款日期或金額錯誤';
+        id=insertExpense(req.user.id,{title:p.name,category:'保險',subcategory:p.name,spent_on:date,amount,kind:'expense',payment:'轉帳',note:'',need:'',beneficiary:''});
+      }
+      db.prepare('INSERT INTO policy_payments VALUES(?,?,?)').run(id,p.id,month);
+    })();
+    res.status(result?409:200).json(result?{error:result}:{ok:true});
+  });
+  // Linked receipts follow expense edits and deletions. Reject edits that invalidate an allocation.
+  db.exec(`CREATE TRIGGER IF NOT EXISTS validate_policy_edit BEFORE UPDATE OF amount,category,kind ON expenses
+    WHEN EXISTS(SELECT 1 FROM policy_payments WHERE expense_id=OLD.id) AND
+    (NEW.kind!='expense' OR NEW.category NOT IN ('保險','交通') OR NEW.amount>(
+      SELECT p.amount-COALESCE((SELECT SUM(e.amount) FROM policy_payments a JOIN expenses e ON e.id=a.expense_id
+        WHERE a.plan_id=p.id AND a.period=link.period AND e.id!=OLD.id),0)
+      FROM policy_payments link JOIN plans p ON p.id=link.plan_id WHERE link.expense_id=OLD.id))
+    BEGIN SELECT RAISE(ABORT,'policy_allocation'); END;`);
+};

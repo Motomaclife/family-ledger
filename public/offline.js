@@ -20,7 +20,7 @@ const offline = (() => {
   const get=key=>store('readonly',s=>s.get(key));
   const put=(key,value)=>store('readwrite',s=>s.put(value,key));
   const getScope=()=>JSON.parse(localStorage.getItem(sessionKey)||'null');
-  const cacheable=url=>/^\/api\/(users|me|expenses|preferences|budget|allowances|recurrences)(?:\?|$)/.test(url);
+  const cacheable=url=>/^\/api\/(users|me|expenses|preferences|budget|allowances|recurrences|finance)(?:\?|$)/.test(url);
   let syncing;
   async function request(url,opts,network){
     const method=opts.method||'GET';

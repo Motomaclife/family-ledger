@@ -1,5 +1,5 @@
 'use strict';
-const reportNames=['月度分類支出','預算與實際支出','年度收支趨勢'];
+const reportNames=['月度分類支出','年度收支趨勢'];
 let reportType=0, reportRevision=0;
 const reportTabs=$('reportTabs');
 for(const [index,name] of reportNames.entries()){
@@ -42,7 +42,7 @@ async function renderReport(){
   const panel=$('reportBody');
   panel.replaceChildren();
   Array.from(reportTabs.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===reportType)));
-  if(reportType===2){
+  if(reportType===1){
     line(panel,'讀取年度資料中…');
     try{
       const rows=await api('/api/report-year?year='+month.slice(0,4));
@@ -51,6 +51,7 @@ async function renderReport(){
       const summary=totals(rows);
       const incomeDetail=s=>'收入 '+fmt(s.income)+' ｜ 結餘 '+fmt(s.income-s.out);
       showGroup(panel,month.slice(0,4)+' 年合計（已同步）',summary,incomeDetail(summary));
+      graph(panel,Array.from({length:12},(_,i)=>{const s=totals(rows.filter(x=>Number(x.period.slice(-2))===i+1));return [[(i+1)+'月收入',s.income],[(i+1)+'月支出',s.out]]}).flat(),'年度收支趨勢');
       for(let i=1;i<=12;i++){
         const period=month.slice(0,4)+'-'+String(i).padStart(2,'0');
         const s=totals(rows.filter(x=>x.period===period));
@@ -64,13 +65,19 @@ async function renderReport(){
     if(!groups.has(row.category))groups.set(row.category,[]);
     groups.get(row.category).push(row);
   }
-  const budgets=monthCategoryBudgets(month);
-  const budgetMode=reportType===1;
-  const limit=Object.values(budgets).reduce((s,n)=>s+n,0);
-  const budgetDetail=(amount,spent)=>amount>0?'預算 '+fmt(amount)+' ｜ '+(spent>amount?'超支 ':'剩餘 ')+fmt(Math.abs(amount-spent)):'未設定分類預算';
-  const assigned=[...groups].reduce((s,[name,rows])=>s+(budgets[name]>0?totals(rows).out:0),0);
-  showGroup(panel,month+' 合計',totals(expenses),budgetMode?'已設預算分類合計 '+fmt(limit)+' ｜ 這些分類已花 '+fmt(assigned):'');
-  if(budgetMode)for(const [c,n] of Object.entries(budgets))if(n>0&&!groups.has(c))groups.set(c,[]);
-  const sorted=[...groups].map(([c,rows])=>[c,totals(rows)]).sort((a,b)=>b[1].out-a[1].out);
-  for(const [category,s] of sorted)showGroup(panel,category,s,budgetMode?budgetDetail(budgets[category],s.out):'');
+  showGroup(panel,month+' 合計',totals(expenses));
+  const sorted=[...groups].map(([name,rows])=>[name,totals(rows)]).sort((a,b)=>b[1].out-a[1].out);
+  graph(panel,sorted.map(([name,s])=>[name,s.out]),'各分類支出');
+  for(const [category,s] of sorted)showGroup(panel,category,s);
+}
+function graph(panel,groups,title){
+  const figure=document.createElement('figure');
+  const caption=document.createElement('figcaption');caption.textContent=title;figure.append(caption);
+  const max=Math.max(1,...groups.map(x=>x[1]));
+  for(const [label,n] of groups){
+    const row=document.createElement('div'),bar=document.createElement('progress');
+    bar.max=max;bar.value=n;bar.setAttribute('aria-label',label);
+    row.append(label+' '+fmt(n),bar);figure.append(row);
+  }
+  panel.append(figure);
 }

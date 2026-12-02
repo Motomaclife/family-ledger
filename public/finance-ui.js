@@ -1,0 +1,88 @@
+'use strict';
+let financeChoices={};
+const financeTypes={loan:'貸款',card:'信用卡',insurance:'保險與車險'};
+function financeForm(type){
+  const d=modal('新增'+financeTypes[type]), group=type==='loan'?'貸款':type==='card'?'信用卡':'保險';
+  const name=field(d,type==='insurance'?'保單名稱':'項目名稱',input('text'));
+  const list=document.createElement('datalist');list.id='financeNames';name.setAttribute('list',list.id);
+  for(const n of categoryConfig(group).children)list.append(new Option(n,n));d.append(list);
+  if(type!=='insurance'){name.value=list.options[0]?.value||''}
+  const start=field(d,type==='insurance'?'首次繳款日':type==='card'?'首期帳單起日':'貸款起日',input('date',today()));
+  const end=field(d,type==='insurance'?'保單末日（選填）':type==='card'?'首期結帳日':'貸款到期日',input('date'));
+  const amount=type==='card'?null:field(d,type==='loan'?'貸款總額':'每期保費',input('number'));if(amount){amount.min=1;amount.max=100000000}
+  const cadence=type==='insurance'?field(d,'繳費週期',select([['monthly','每月'],['yearly','每年']])):null;
+  const due=type==='card'?field(d,'每月繳款日',select(Array.from({length:31},(_,i)=>[i+1,(i+1)+' 日']))):null;
+  d.append(button('儲存',async()=>{
+    await api('/api/finance',{method:'POST',body:JSON.stringify({type,name:name.value.trim(),start:start.value,end:end.value,amount:Number(amount?.value||0),cadence:cadence?.value||'monthly',due_day:Number(due?.value||start.value.slice(-2))})});
+    d.close();await refresh()
+  }),button('取消',()=>d.close()));
+}
+function payForm(p,month){
+  const s=p.statement,d=modal(p.name+' · '+month);
+  line(d,'本期尚欠 '+fmt(s.remaining));
+  let amount,date,existing;
+  if(p.type==='insurance'){
+    date=field(d,'付款日期',input('date',today()));amount=field(d,'本次實付',input('number',s.remaining));amount.min=1;amount.max=s.remaining;
+    existing=field(d,'沖銷方式',select([['','新增一筆保費支出']]));
+    api('/api/expenses').then(rows=>{
+      for(const e of rows.filter(x=>x.user_id===me.id&&x.kind==='expense'&&['保險','交通'].includes(x.category)&&x.amount<=s.remaining))
+        existing.add(new Option(e.spent_on+' '+e.title+' '+fmt(e.amount),e.id));
+    }).catch(e=>msg(e.message));
+    existing.onchange=()=>amount.disabled=date.disabled=!!existing.value;
+  }else line(d,'刷卡消費已列入支出，確認繳款只會更新帳單狀態。');
+  const submit=button('確認繳款',async()=>{submit.disabled=true;
+    try{await api('/api/finance/'+p.id+'/pay',{method:'POST',body:JSON.stringify({month,expected:s.remaining,date:date?.value,amount:Number(amount?.value||0),expenseId:Number(existing?.value||0)})});d.close();await refresh()}
+    finally{submit.disabled=false}
+  });d.append(submit,button('取消',()=>d.close()));
+}
+function showPlans(target,plans,month){
+  for(const [type,label] of Object.entries(financeTypes)){
+    const details=document.createElement('details'),title=document.createElement('summary');title.textContent=label;details.append(title,button('新增'+label,()=>financeForm(type)));
+    for(const p of plans.filter(x=>x.type===type)){
+      const box=document.createElement('article');const strong=document.createElement('strong');strong.textContent=p.name;box.append(strong);const s=p.statement;
+      if(!s)line(box,'本月無帳期 · '+p.start+' 起');
+      else if(type==='loan'){line(box,p.start+' ～ '+p.end);line(box,'總額 '+fmt(s.total)+'｜已還 '+fmt(s.paid)+'｜剩餘 '+fmt(s.remaining))}
+      else{if(type==='card')line(box,s.from+' ～ '+s.until);
+        line(box,(type==='card'?'本期累積（預估） ':'應繳保費 ')+fmt(s.total)+' · 繳款日 '+s.due);
+        line(box,(s.paid>0&&s.remaining===0?'✓ 已繳納':s.paid?'已繳 '+fmt(s.paid):'未繳')+'｜差額 '+fmt(s.remaining));
+        if(s.remaining<0)line(box,'已繳超過目前帳款 '+fmt(-s.remaining));
+        if(s.remaining>0)box.append(button(type==='card'?'勾選已繳納':'繳納或連結支出',()=>payForm(p,month)))}
+      details.append(box)
+    }target.append(details)
+  }
+}
+const earlierSettings=window.plusRefresh;
+let settingsRevision=0;
+window.plusRefresh=async()=>{
+  const revision=++settingsRevision,user=me.id,month=$('month').value;
+  await earlierSettings();
+  const [allowances,plans]=await Promise.all([api('/api/allowances?month='+month),parent()?api('/api/finance?month='+month):[]]);
+  if(user!==me?.id||month!==$('month').value||revision!==settingsRevision)return;
+  financeChoices=Object.fromEntries([['貸款','loan'],['信用卡','card']].map(([group,type])=>[group,plans.filter(x=>x.type===type).map(x=>x.name)]));renderSubcategories();
+  const home=$('homeFinance');home.replaceChildren();
+  if(parent()){
+    const due=plans.filter(p=>p.type==='insurance'&&p.statement?.remaining>0).sort((a,b)=>a.statement.due.localeCompare(b.statement.due));
+    if(due.length){home.className='card';line(home,'本月待繳保費 '+fmt(due.reduce((a,p)=>a+p.statement.remaining,0)));for(const p of due)home.append(button(p.statement.due+' '+p.name+' '+fmt(p.statement.remaining),()=>payForm(p,month)))}
+  }else{
+    const allowance=allowances.find(a=>a.user_id===me.id)?.amount||0;
+    const balance=expenses.reduce((n,e)=>n+(e.kind==='income'?e.amount:-e.amount),allowance);
+    home.className='card';line(home,'本月可用餘額 '+fmt(balance));line(home,'零用錢 '+fmt(allowance)+' ＋ 其他收入 − 支出');
+  }
+  const payment=form.payment,previous=payment.value;
+  const cards=new Set([...categoryConfig('信用卡').children,...plans.filter(x=>x.type==='card').map(x=>x.name)]);
+  payment.replaceChildren(...['現金','信用卡','LINE Pay','轉帳','其他',...cards].map(n=>new Option(n==='信用卡'?'信用卡（未指定卡片）':n,n)));if(previous){if(![...payment.options].some(o=>o.value===previous))payment.add(new Option(previous));payment.value=previous}
+  const el=$('extraSettings'),items=[...el.children];
+  const previousGroups=[...document.querySelectorAll('#settings > details')];
+  const groups=['🗂️ 記帳與分類','👛 家庭財務','🎨 外觀與角色','🔐 帳號與 PIN','☁️ 備份與同步'].map((label,i)=>{
+    let d=previousGroups[i];
+    if(!d){d=document.createElement('details');const title=document.createElement('summary');title.textContent=label;d.append(title);el.before(d)}
+    for(const child of [...d.children])if(child.classList.contains('groupItems'))child.remove();
+    const body=document.createElement('div');body.className='groupItems';d.append(body);return body
+  });
+  groups[1].before($('budget').closest('label'),$('saveBudget'));
+  groups[3].before($('logout'));
+  for(const item of items){const t=item.textContent;const index=/PIN/.test(t)?3:/下載|備份|匯出/.test(t)?4:/主題|等級|成就|活躍|回顧/.test(t)?2:/分類/.test(t)&&!t.includes('預算')?0:1;groups[index].append(item)}
+  if(parent())showPlans(groups[1],plans,month);
+  groups[4].append(button('匯出當月 CSV',()=>$('export').click()));line(groups[4],$('syncState').textContent||'已同步');
+
+};

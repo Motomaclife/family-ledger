@@ -2,8 +2,8 @@
 // Additional tools use the existing authenticated API and per-user preferences.
 const basePlus=window.plusRefresh;
 const entryTools=document.createElement('div');entryTools.className='categoryGrid';$('expenseform').prepend(entryTools);
-function fillTemplate(x){resetForm();for(const k of ['title','amount','category','kind','subcategory','payment','beneficiary','need','note'])if(x[k]!=null)form[k].value=x[k];grid();page('entry')}
-function template(){return Object.fromEntries(['title','amount','category','kind','subcategory','payment','beneficiary','need','note'].map(k=>[k,form[k].value]))}
+function fillTemplate(x){resetForm();ensureCategory(x.category);for(const k of ['title','amount','category','kind','subcategory','payment','note'])if(x[k]!=null)form[k].value=x[k];grid();page('entry')}
+function template(){return Object.fromEntries(['title','amount','category','kind','subcategory','payment','note'].map(k=>[k,form[k].value]))}
 function calc(){const box=document.createElement('dialog'),input=document.createElement('input');input.placeholder='例如 120+35*2';box.append(input,button('計算並帶入',()=>{let tokens=input.value.replace(/\s/g,'').match(/\d+(?:\.\d+)?|[+*/-]/g)||[];if(tokens.join('')!==input.value.replace(/\s/g,'')||tokens.length%2!==1||tokens.some((t,i)=>i%2?!/^[+*/-]$/.test(t):!/^\d/.test(t)))return msg('算式錯誤');let n=Number(tokens[0]),terms=[];for(let i=1;i<tokens.length;i+=2){let op=tokens[i],v=Number(tokens[i+1]);if(op==='*')n*=v;else if(op==='/')n/=v;else{terms.push(n);n=op==='+'?v:-v}}let total=terms.reduce((a,b)=>a+b,n);if(!Number.isSafeInteger(total)||total<1||total>100000000)return msg('請輸入有效整數金額');form.amount.value=total;box.close()}),button('取消',()=>box.close()));document.body.append(box);box.onclose=()=>box.remove();box.showModal()}
 entryTools.append(button('計算機',calc),button('儲存常用範本',async()=>{let x=template();if(!x.title||!x.category||!Number(x.amount))return msg('請先填寫名稱、分類與金額');await pref('favorites',[...(prefs.favorites||[]),x].slice(-30));msg('範本已儲存');await plusRefresh()}));
 const favorites=document.createElement('div');favorites.className='categoryGrid';entryTools.after(favorites);

@@ -27,9 +27,10 @@ async function main(){
     await page.getByRole('button',{name:'爸爸',exact:true}).click();
     await page.locator('#pin').fill('4521');
     await page.locator('#signin').click();
-    await page.locator('#extraSettings button').filter({hasText:'管理自訂分類'}).waitFor({state:'attached'});
+    await page.locator('#settings > details button').filter({hasText:'管理分類'}).waitFor({state:'attached'});
     await page.evaluate(()=>navigator.serviceWorker.ready);
     await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+    async function expand(label){await page.locator('#settings > details').filter({hasText:label}).first().evaluate(el=>el.open=true)}
     async function entry(title,amount,photo){
       await page.locator('nav [data-page=entry]').click();
       await page.locator('[name=title]').fill(title);
@@ -37,18 +38,40 @@ async function main(){
       await page.locator('#categoryGrid button').filter({hasText:'餐飲'}).click();
       await page.locator('#categoryGrid button').filter({hasText:'交通'}).click();
       await page.locator('#subList').selectOption('停車費');
-      await page.locator('#detailList').selectOption('停車費其他');
-      assert.equal(await page.locator('[name=subcategory]').inputValue(),'停車費／停車費其他');
+      assert.equal(await page.locator('[name=subcategory]').inputValue(),'停車費');
       await page.locator('#categoryGrid button').filter({hasText:'餐飲'}).click();
       assert.equal(await page.locator('[name=subcategory]').inputValue(),'');
       await page.locator('#subList').selectOption('午餐');
-      if(photo){
-        await page.locator('input[type=file]').setInputFiles('public/icon-192.png');
-        await page.locator('.receiptPreview').waitFor();
-      }
       await page.locator('#save').click();
       await page.locator('#home').waitFor();
     }
+    await page.locator('nav [data-page=settings]').click();
+    await expand('家庭財務');
+    await page.getByText('保險與車險',{exact:true}).click();
+    await page.getByRole('button',{name:'新增保險與車險'}).click();
+    await page.getByLabel('保單名稱').fill('年度車險');
+    await page.getByLabel('每期保費').fill('12000');
+    await page.getByLabel('繳費週期').selectOption('yearly');
+    await page.locator('dialog').getByRole('button',{name:'儲存',exact:true}).click();
+    await page.locator('dialog').waitFor({state:'detached'});
+    await page.locator('nav [data-page=home]').click();
+    await page.getByText('本月待繳保費 NT$ 12,000').waitFor();
+    await page.locator('#homeFinance button').click();
+    await page.getByLabel('本次實付').fill('10000');
+    await page.getByRole('button',{name:'確認繳款'}).click();
+    await page.getByText('本月待繳保費 NT$ 2,000').waitFor();
+    await page.locator('nav [data-page=history]').click();
+    for(const width of [320,375,390,430]){
+      await page.setViewportSize({width,height:844});
+      assert(await page.locator('.calendarGrid button').evaluateAll(buttons=>buttons.every(b=>{
+        const r=document.createRange();r.selectNodeContents(b);const box=b.getBoundingClientRect();
+        return [...r.getClientRects()].every(t=>t.left>=box.left&&t.right<=box.right)
+      })));
+    }
+    await page.setViewportSize({width:390,height:844});
+    await page.locator('#records').getByRole('button',{name:'刪除'}).click();
+    await page.locator('#records .record').waitFor({state:'detached'});
+    console.log('PASS 手機新增年度保單、部分繳款、四種寬度月曆、刪除付款回沖');
     await entry('午餐便當',120,true);
     await page.locator('#total').getByText('NT$ 120').waitFor();
     await page.locator('#message').getByText('已儲存').waitFor({state:'hidden'});
@@ -56,9 +79,7 @@ async function main(){
     await page.locator('nav [data-page=entry]').click();
     await page.screenshot({path:'evidence/mobile-entry.png',fullPage:true});
     await page.locator('nav [data-page=history]').click();
-    await page.getByText('查看收據').click();
-    await page.locator('#records img').waitFor();
-    assert(await page.locator('#records img').evaluate(i=>i.complete&&i.naturalWidth>0));
+    assert.equal(await page.locator('#records img').count(),0);
     await page.getByRole('button',{name:'複製',exact:true}).click();
     assert.equal(await page.locator('[name=title]').inputValue(),'午餐便當');
     await page.locator('#cancel').isHidden();
@@ -71,18 +92,41 @@ async function main(){
     await page.getByText('12月：收入').waitFor();
     await page.screenshot({path:'evidence/mobile-analysis.png',fullPage:true});
     await page.locator('nav [data-page=settings]').click();
+    await expand('家庭財務');
     await page.locator('#budget').fill('100');
     await page.locator('#saveBudget').click();
     await page.locator('#message').getByText('預算已儲存').waitFor();
     await page.locator('nav [data-page=home]').click();
     await page.getByText('120% · 超支 NT$ 20').waitFor();
     await page.locator('nav [data-page=settings]').click();
-    answers.push('咖啡','拿鐵,美式','☕');
-    await page.getByRole('button',{name:'管理自訂分類'}).click();
+    await expand('記帳與分類');
+    await page.getByRole('button',{name:'管理分類'}).click();
+    await page.getByLabel('名稱',{exact:true}).fill('咖啡');
+    await page.getByLabel('預選圖示').selectOption('🧋');
+    for(const n of ['拿鐵','美式']){
+      await page.getByLabel('子分類名稱').fill(n);
+      await page.getByRole('button',{name:'加入或修改子分類'}).click();
+    }
+    await page.getByRole('button',{name:'儲存分類'}).click();
+    await page.locator('dialog').waitFor({state:'detached'});
     await page.locator('nav [data-page=entry]').click();
-    await page.getByRole('button',{name:'☕ 咖啡'}).click();
+    await page.getByRole('button',{name:'🧋 咖啡'}).click();
     assert.equal(await page.locator('[name=category]').inputValue(),'咖啡');
     assert.deepEqual(await page.locator('#subList option').evaluateAll(options=>options.map(option=>option.value)),['','拿鐵','美式','咖啡其他']);
+    await page.locator('nav [data-page=settings]').click();
+    await expand('記帳與分類');
+    await page.getByRole('button',{name:'管理分類'}).click();
+    await page.locator('dialog').getByLabel('大類',{exact:true}).selectOption('咖啡');
+    await page.getByLabel('上傳圖示').setInputFiles('public/icon-192.png');
+    await page.locator('dialog img').waitFor({state:'visible'});
+    await page.locator('dialog').getByLabel('子分類',{exact:true}).selectOption('拿鐵');
+    await page.getByLabel('子分類名稱').fill('燕麥拿鐵');
+    await page.getByRole('button',{name:'加入或修改子分類'}).click();
+    await page.getByRole('button',{name:'儲存分類'}).click();
+    await page.locator('dialog').waitFor({state:'detached'});
+    await page.locator('nav [data-page=entry]').click();
+    await page.locator('#categoryGrid button').filter({hasText:'咖啡'}).locator('img').waitFor();
+    assert((await page.locator('#subList').textContent()).includes('燕麥拿鐵'));
     await page.getByRole('button',{name:'計算機'}).click();
     await page.locator('dialog input').fill('50+25*2');
     await page.getByRole('button',{name:'計算並帶入'}).click();
@@ -92,13 +136,15 @@ async function main(){
     await page.getByRole('button',{name:'常用：常用咖啡'}).click();
     assert.equal(await page.locator('[name=title]').inputValue(),'常用咖啡');
     await page.locator('nav [data-page=settings]').click();
+    await expand('家庭財務');
     answers.push('好想買書','100','100');
     await page.getByRole('button',{name:'儲蓄目標',exact:true}).click();
-    await page.getByRole('button',{name:'使用金幣主題'}).click();
+    await expand('外觀與角色');
+    await page.getByRole('button',{name:'套用主題 · 金幣'}).click();
     await page.waitForFunction(()=>document.body.dataset.theme==='金幣');
     await page.screenshot({path:'evidence/mobile-settings.png',fullPage:true});
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    console.log('PASS 手機布局、收據、歷史複製、分類連動、年度統計、超支提醒、自訂子分類、計算機、範本、儲蓄與主題');
+    console.log('PASS 手機布局、簡化表單、歷史複製、分類連動、年度統計、超支提醒、自訂子分類、計算機、範本、儲蓄與主題');
     await context.setOffline(true);
     await page.reload({waitUntil:'domcontentloaded'});
     await page.locator('#who').getByText('爸爸（家庭總覽）').waitFor();
@@ -114,6 +160,7 @@ async function main(){
     assert.equal(rows.filter(x=>x.title==='離線捷運').length,1);
     await page.locator('nav [data-page=settings]').click();
     const date=await page.locator('[name=spent_on]').inputValue();
+    await expand('家庭財務');
     answers.push('測試電費',date);
     await page.getByRole('button',{name:'新增帳單提醒'}).click();
     await page.locator('#reminderSummary').getByText('帳單提醒 · 1 筆已到期').waitFor();
@@ -128,6 +175,7 @@ async function main(){
     answers.push('300');
     await page.getByRole('button',{name:/Eason 零用錢/}).click();
     await page.getByRole('button',{name:'Eason 零用錢：NT$ 300'}).waitFor();
+    await expand('帳號與 PIN');
     await page.locator('#logout').click();
     await page.getByRole('button',{name:'Eason',exact:true}).click();
     await page.locator('#pin').fill('3529');
@@ -138,6 +186,7 @@ async function main(){
     await page.locator('nav [data-page=analysis]').click();
     await page.getByText('本月零用錢 NT$ 300｜扣除支出後 NT$ 300').waitFor();
     await page.locator('nav [data-page=settings]').click();
+    await expand('家庭財務');
     await page.getByRole('button',{name:'記錄今日無消費'}).click();
     await page.getByText('本月無消費日紀錄：1 天').waitFor();
     await page.locator('nav [data-page=history]').click();
@@ -147,11 +196,11 @@ async function main(){
     await page.locator('[name=amount]').fill('75');
     await page.getByRole('button',{name:'🪙 零用錢'}).click();
     await page.locator('[name=payment]').selectOption('轉帳');
-    await page.locator('[name=beneficiary]').selectOption('家庭');
+    assert.equal(await page.locator('[name=beneficiary]').count(),0);
     await page.locator('#save').click();
     await page.locator('#home').waitFor();
     await page.locator('nav [data-page=analysis]').click();
-    for(const tab of ['月度分類支出','預算與實際支出','年度收支趨勢']){
+    for(const tab of ['月度分類支出','年度收支趨勢']){
       await page.getByRole('button',{name:tab,exact:true}).click();
       await page.locator('#reportBody article').first().waitFor();
       assert((await page.locator('#reportBody article').first().textContent()).includes('總支出 NT$ 0'));
@@ -160,18 +209,19 @@ async function main(){
     assert((await page.locator('#reportBody article').first().textContent()).includes('收入 NT$ 75'));
     const breakdown=await page.evaluate(()=>totals([{kind:'expense',need:'必要',amount:12},{kind:'expense',need:'想要',amount:9},{kind:'expense',need:'',amount:7},{kind:'income',amount:19}]));
     assert.deepEqual(breakdown,{necessary:12,wanted:9,unknown:7,out:28,income:19});
-    console.log('PASS 三種報表、兒童年度範圍與必要／想要／未標記加總');
+    console.log('PASS 兩種報表、兒童年度範圍與必要／想要／未標記加總');
     await page.getByText('收入 NT$ 75｜支出 NT$ 0｜結餘 NT$ 75').waitFor();
     await page.locator('nav [data-page=history]').click();
     await page.locator('nav [data-page=home]').click();
     assert.equal(await page.locator('#monthIncome').textContent(),'NT$ 75');
     assert.equal(await page.locator('#monthBalance').textContent(),'NT$ 75');
+    await page.locator('#homeFinance').getByText('本月可用餘額 NT$ 375').waitFor();
     await page.locator('nav [data-page=history]').click();
     const csvEvent=page.waitForEvent('download');
     await page.locator('#export').click();
     const csv=await csvEvent;
     const data=require('node:fs').readFileSync(await csv.path(),'utf8');
-    assert(data.includes('測試收入')&&data.includes('轉帳')&&data.includes('家庭'));
+    assert(data.includes('測試收入')&&data.includes('轉帳')&&data.includes('測試收入'));
     console.log('PASS 帳單提醒、分類預算、無消費日、月曆帶入、收入與 CSV');
     assert.deepEqual(errors,[]);
     console.log('PASS 兒童手機介面、帳號切換與零用錢呈現');

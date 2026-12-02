@@ -37,3 +37,17 @@ body[data-theme="金幣"] .card { background: #fffdf3; border-color: #f5d786; }
 .reportBar .wanted {background:#df91a8}
 .reportBar .unknown {background:#b9b3ac}
 #keypad button {touch-action:manipulation}
+button,input,select{touch-action:manipulation}
+html,body{overflow-x:clip}
+input,select,textarea{font-size:max(16px,1em)}
+.catIcon{width:32px;height:32px;object-fit:contain;vertical-align:middle}
+dialog{max-width:min(92vw,430px);max-height:85dvh;overflow:auto;border:1px solid #edcfca;border-radius:18px;color:#58301e}
+dialog button{margin:3px}
+#settings details{padding:12px 0;border-bottom:1px solid #f1d5cf}
+#settings summary{cursor:pointer;font-weight:700}
+#homeFinance:empty{display:none}
+#reportBody figure{margin:12px 0}
+#reportBody figcaption{font-weight:700}
+.hero{object-fit:contain}
+
+.themePreview{display:inline-block;margin-right:6px;border:1px solid #b7897d;border-radius:50%;width:1em;height:1em;background:#ffcfc4}.themePreview.gray{background:#bac4ce}.themePreview.gold{background:#f3ce79}
