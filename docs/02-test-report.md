@@ -37,3 +37,9 @@ iPhone 實機的 Safari、正式 Railway Volume／資料庫副本、Cloudflare �
 本版新增保費提前部分付款、已有支出沖銷及回沖、卡費跨月、貸款餘額與孩子首頁可用餘額的測試。畫面為 Chromium 手機尺寸實際渲染，iOS 實機相機及 Safari 安裝需在實體裝置驗證。
 
 本次手機截圖保留於驗收環境。GitHub evidence 內的 PNG 為既有版本截圖；本版實際執行結果見 browser-tests.txt 及 database-tests.txt。
+
+## 2026-12-03 貸款與統計更新
+
+以先前正式版的程式建立測試 SQLite，存入一筆既有房貸及本金還款，再以新版連續啟動兩次。還款僅連結一次，金額一致，資料庫完整性檢查通過。
+
+本版測試涵蓋同名還款、月底與跨月補繳、逾期、分拆本息、離線重送、刪改回沖、手動校正、改名、刪除及封存。手機瀏覽器實際操作季度與年度分類下鑽、年度十二個淨額、房貸首頁提醒與校正。測試使用隔離資料，詳見 evidence/database-tests.txt 與 evidence/browser-tests.txt。

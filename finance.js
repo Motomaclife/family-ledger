@@ -20,6 +20,7 @@ module.exports = function installFinance(app, db, session, isParent, validDate, 
     db.exec("ALTER TABLE plans ADD COLUMN state TEXT NOT NULL DEFAULT 'active'");
   }
   const guard = (req,res,next) => isParent(req.user) ? next() : res.status(403).json({error:'限家長管理'});
+  const loans=require('./loans')(app,db,session,guard,validDate,validMonth,insertExpense);
   function monthDate(month, day, offset=0) {
     const [y,m]=month.split('-').map(Number);
     const last=new Date(Date.UTC(y,m+offset,0));
@@ -34,10 +35,7 @@ module.exports = function installFinance(app, db, session, isParent, validDate, 
       const paid=db.prepare('SELECT COALESCE(SUM(e.amount),0) n FROM policy_payments a JOIN expenses e ON e.id=a.expense_id WHERE plan_id=? AND period=?').get(p.id,month).n;
       return {due,total:p.amount,paid,remaining:p.amount-paid};
     }
-    if(p.type==='loan'){
-      const paid=db.prepare("SELECT COALESCE(SUM(amount),0) n FROM expenses WHERE kind='expense' AND category='貸款' AND subcategory=? AND spent_on BETWEEN ? AND ?").get(p.name,p.start,p.end).n;
-      return {total:p.amount,paid,remaining:p.amount-paid};
-    }
+    if(p.type==='loan')return loans.summary(p,month);
     const close=Number(p.end.slice(-2));
     const until=monthDate(month,close);
     if(until<p.end)return null;
@@ -79,7 +77,13 @@ module.exports = function installFinance(app, db, session, isParent, validDate, 
       !['monthly','yearly'].includes(cadence)||!Number.isInteger(due_day)||due_day<1||due_day>31||
       (type==='insurance'&&due_day!==Number(start.slice(-2)))||
       (type==='card'&&end>monthDate(start.slice(0,7),31,1)))return res.status(400).json({error:'請檢查金額與起訖日期'});
-    const row=db.prepare("INSERT INTO plans(type,name,start,end,amount,cadence,due_day) VALUES(?,?,?,?,?,?,?) ON CONFLICT(type,name) DO UPDATE SET start=excluded.start,end=excluded.end,due_day=excluded.due_day,state='active' WHERE plans.state='deleted'").run(type,name.trim(),start,end,amount,cadence,due_day);
+    if(type==='loan'&&!loans.validTerms(req.body.terms,start,end))return res.status(400).json({error:'期款設定錯誤'});
+    const row=db.transaction(()=>{const result=db.prepare("INSERT INTO plans(type,name,start,end,amount,cadence,due_day) VALUES(?,?,?,?,?,?,?) ON CONFLICT(type,name) DO UPDATE SET start=excluded.start,end=excluded.end,due_day=excluded.due_day,state='active' WHERE plans.state='deleted'").run(type,name.trim(),start,end,amount,cadence,due_day);
+    if(result.changes&&type==='loan'){
+      loans.saveTerms(result.lastInsertRowid,req.body.terms);
+      loans.attachExisting({id:result.lastInsertRowid,name:name.trim(),start,end},req.body.terms);
+    }
+    return result})();
     if(!row.changes)return res.status(409).json({error:'同名項目已存在'});
     res.status(201).json(db.prepare('SELECT id FROM plans WHERE type=? AND name=?').get(type,name.trim()));
   });
@@ -97,7 +101,7 @@ module.exports = function installFinance(app, db, session, isParent, validDate, 
       let id=expenseId;
       if(expenseId){
         const e=db.prepare("SELECT amount FROM expenses WHERE id=? AND user_id=? AND kind='expense' AND category IN ('保險','交通')").get(id,req.user.id);
-        if(!e||e.amount>s.remaining||db.prepare('SELECT 1 FROM policy_payments WHERE expense_id=?').get(id))return '紀錄無法沖銷';
+        if(!e||e.amount>s.remaining||db.prepare('SELECT 1 FROM loan_payments WHERE expense_id=?').get(id)||db.prepare('SELECT 1 FROM policy_payments WHERE expense_id=?').get(id))return '紀錄無法沖銷';
       }else{
         if(!validDate(date)||!Number.isSafeInteger(amount)||amount<1||amount>s.remaining)return '付款日期或金額錯誤';
         id=insertExpense(req.user.id,{title:p.name,category:'保險',subcategory:p.name,spent_on:date,amount,kind:'expense',payment:'轉帳',note:'',need:'',beneficiary:''});

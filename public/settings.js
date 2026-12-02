@@ -17,7 +17,7 @@ function grid(){
   const box=$('categoryGrid');box.replaceChildren();
   for(const n of names){const b=button(categoryLabel(n),()=>{if(form.category.value!==n)form.subcategory.value='';form.category.value=n;grid()});
     const icon=categoryConfig(n).icon;if(icon.startsWith('data:')){const img=new Image();img.src=icon;img.className='catIcon';b.prepend(img)}
-    b.classList.toggle('chosen',selected===n);box.append(b)}
+    b.addEventListener('click',entryLoanFields);b.classList.toggle('chosen',selected===n);box.append(b)}
   renderSubcategories();const filter=$('catFilter'),old=filter.value;
   filter.replaceChildren(new Option('全部',''),...[...new Set([...names,...expenses.map(e=>e.category)])].map(n=>new Option(n,n)));filter.value=old;
 }

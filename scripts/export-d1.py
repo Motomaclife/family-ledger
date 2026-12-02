@@ -7,7 +7,7 @@ import sqlite3
 
 
 TABLES = ('users', 'sessions', 'expenses', 'budgets', 'preferences', 'allowances',
-          'operations', 'recurrences', 'recovery', 'plans', 'policy_payments', 'card_statements')
+          'operations', 'recurrences', 'recovery', 'plans', 'policy_payments', 'card_statements', 'loan_terms', 'loan_payments', 'loan_adjustments')
 RECEIPT_CHUNK = 40_000
 
 

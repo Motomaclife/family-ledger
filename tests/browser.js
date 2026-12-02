@@ -47,6 +47,39 @@ async function main(){
     }
     await page.locator('nav [data-page=settings]').click();
     await expand('家庭財務');
+    const m=await page.locator('#month').inputValue(),before=await page.evaluate(()=>shift($('month').value,-1));
+    async function openLoans(){const tab=page.locator('#settings summary:text-is("貸款")');await tab.evaluate(e=>e.parentElement.open=true)}
+    await openLoans();await page.getByRole('button',{name:'新增貸款'}).click();
+    await page.getByLabel('貸款名稱',{exact:true}).fill('驗收房貸');
+    await page.getByLabel('原始本金').fill('100000');
+    await page.getByLabel('貸款起日').fill(before+'-01');
+    await page.getByLabel('貸款到期日').fill(m.slice(0,4)+'-12-31');
+    await page.getByLabel('首期繳款期限',{exact:false}).fill(before+'-01');
+    await page.getByLabel('每期應繳金額',{exact:false}).fill('8000');
+    await page.getByRole('button',{name:'儲存貸款'}).click();
+    await page.locator('dialog').waitFor({state:'detached'});
+    await page.locator('nav [data-page=home]').click();
+    await page.locator('.loanBills').getByText('本月待繳貸款 NT$ 8,000').waitFor();
+    await page.locator('.loanBills button').filter({hasText:before+'-01'}).filter({hasText:'逾期'}).waitFor();
+    await page.locator('nav [data-page=entry]').click();await page.locator('[name=category]').selectOption('其他');
+    await page.locator('[name=title]').fill('驗收房貸');await page.locator('[name=amount]').fill('3000');
+    await page.locator('#loanEntryPrincipal').fill('2500');
+    assert.equal(await page.locator('#loanEntryPeriod').inputValue(),m);
+    await page.locator('#save').click();await page.locator('.loanBills').getByText('本月待繳貸款 NT$ 5,000').waitFor();
+    await page.locator('nav [data-page=settings]').click();await expand('家庭財務');await openLoans();
+    const loanRow=page.locator('#settings article').filter({has:page.locator('strong:text-is("驗收房貸")')});
+    await loanRow.getByText('剩餘 NT$ 97,500',{exact:false}).waitFor();
+    await loanRow.getByRole('button',{name:'校正剩餘本金'}).click();
+    await page.getByLabel('銀行剩餘本金').fill('97000');await page.getByRole('button',{name:'確認校正'}).click();
+    await page.locator('dialog').waitFor({state:'detached'});
+    await openLoans();await loanRow.getByText('剩餘 NT$ 97,000',{exact:false}).waitFor();
+    await loanRow.getByRole('button',{name:'封存貸款'}).click();
+    await page.locator('#settings article').getByText('已封存',{exact:true}).waitFor({state:'attached'});
+    await page.locator('nav [data-page=history]').click();
+    await page.locator('#records .record').filter({hasText:'驗收房貸'}).getByRole('button',{name:'刪除'}).click();
+    await page.locator('#records .record').waitFor({state:'detached'});
+    await page.locator('nav [data-page=settings]').click();await expand('家庭財務');
+    console.log('PASS 手機設定房貸、跨月逾期、同名自動沖銷、本金拆分、校正與封存');
     const cardName='新光媽咪';
     async function openCards(){
       const cards=page.locator('#settings details').filter({has:page.locator('summary:text-is("信用卡")')}).last();
@@ -108,12 +141,20 @@ async function main(){
     assert.equal(await page.locator('[name=title]').inputValue(),'午餐便當');
     await page.locator('#cancel').isHidden();
     await page.locator('nav [data-page=home]').click();
+    for(const range of ['季','年']){
+      await page.locator('#categoryPeriod').getByRole('button',{name:range,exact:true}).click();
+      await page.locator('#legend button').first().click();await page.locator('dialog').getByText('NT$ 120',{exact:false}).waitFor();
+      await page.locator('dialog').getByRole('button',{name:'關閉'}).click()
+    }
+    await page.locator('#categoryPeriod').getByRole('button',{name:'月',exact:true}).click();
     await page.locator('#legend button').first().click();
     assert.equal(await page.locator('#catFilter').inputValue(),'餐飲');
     await page.screenshot({path:'evidence/mobile-history.png',fullPage:true});
     await page.locator('nav [data-page=analysis]').click();
-    await page.getByRole('button',{name:'查看年度收支'}).click();
-    await page.getByText('12月：收入').waitFor();
+    await page.getByRole('button',{name:'年度收支趨勢'}).click();
+    await page.locator('.netRow').last().waitFor();
+    assert.equal(await page.locator('.netRow').count(),12);
+    assert.equal(await page.locator('.netRow.deficit b').textContent(),'−NT$ 120');
     await page.screenshot({path:'evidence/mobile-analysis.png',fullPage:true});
     await page.locator('nav [data-page=settings]').click();
     await expand('家庭財務');
@@ -227,14 +268,14 @@ async function main(){
     for(const tab of ['月度分類支出','年度收支趨勢']){
       await page.getByRole('button',{name:tab,exact:true}).click();
       await page.locator('#reportBody article').first().waitFor();
-      assert((await page.locator('#reportBody article').first().textContent()).includes('總支出 NT$ 0'));
+      assert((await page.locator('#reportBody article').first().textContent()).includes('支出 NT$ 0'));
     }
-    assert.equal(await page.locator('#reportBody article').count(),13);
+    assert.equal(await page.locator('.netRow').count(),12);
     assert((await page.locator('#reportBody article').first().textContent()).includes('收入 NT$ 75'));
     const breakdown=await page.evaluate(()=>totals([{kind:'expense',need:'必要',amount:12},{kind:'expense',need:'想要',amount:9},{kind:'expense',need:'',amount:7},{kind:'income',amount:19}]));
-    assert.deepEqual(breakdown,{necessary:12,wanted:9,unknown:7,out:28,income:19});
-    console.log('PASS 兩種報表、兒童年度範圍與必要／想要／未標記加總');
-    await page.getByText('收入 NT$ 75｜支出 NT$ 0｜結餘 NT$ 75').waitFor();
+    assert.deepEqual(breakdown,{out:28,income:19});
+    console.log('PASS 年度每月單條、盈餘正負與兒童可見範圍');
+    await page.locator('#financeStats').getByText('盈餘 NT$ 75').waitFor();
     await page.locator('nav [data-page=history]').click();
     await page.locator('nav [data-page=home]').click();
     assert.equal(await page.locator('#monthIncome').textContent(),'NT$ 75');

@@ -1,83 +1,76 @@
 'use strict';
-const reportNames=['月度分類支出','年度收支趨勢'];
-let reportType=0, reportRevision=0;
 const reportTabs=$('reportTabs');
-for(const [index,name] of reportNames.entries()){
-  reportTabs.append(button(name,()=>{reportType=index;return renderReport()}));
-}
-function totals(rows){
-  const result={income:0,necessary:0,wanted:0,unknown:0,out:0};
-  for(const row of rows){
-    if(row.kind==='income'){result.income+=row.amount;continue}
-    result.out+=row.amount;
-    result[row.need==='必要'?'necessary':row.need==='想要'?'wanted':'unknown']+=row.amount;
+let reportType=0,reportRevision=0,categoryRange='month',chartRevision=0;
+for(const [i,label] of ['月度分類支出','年度收支趨勢'].entries())reportTabs.append(button(label,()=>{reportType=i;return renderReport()}));
+for(const [key,label] of [['month','月'],['quarter','季'],['year','年']])$('categoryPeriod').append(button(label,()=>{categoryRange=key;return categoryChart()}));
+function totals(rows){return rows.reduce((s,r)=>{s[r.kind==='income'?'income':'out']+=r.amount;return s},{income:0,out:0})}
+function cashSummary(parent,income,out){
+  const summary=document.createElement('div');summary.className='reportCash';
+  const pair=document.createElement('span');pair.className='cashPair';summary.append(pair);
+  for(const [label,value] of [['收入',income],['支出',out],['盈餘',income-out]]){
+    const item=document.createElement('span');item.textContent=label+' '+fmt(value);(label==='盈餘'?summary:pair).append(item);
   }
-  return result;
-}
-function showGroup(target,title,summary,detail=''){
-  const block=document.createElement('article');
-  const head=document.createElement('h4');
-  head.textContent=title+' · 總支出 '+fmt(summary.out);
-  block.append(head);
-  if(detail)line(block,detail);
-  line(block,'必要 '+fmt(summary.necessary)+' ｜ 想要 '+fmt(summary.wanted)+' ｜ 未標記 '+fmt(summary.unknown));
-  if(summary.out){
-    const chart=document.createElement('div');
-    chart.className='reportBar';
-    for(const key of ['necessary','wanted','unknown']){
-      if(!summary[key])continue;
-      const segment=document.createElement('span');
-      segment.className=key;
-      segment.style.flexGrow=String(summary[key]);
-      chart.append(segment);
-    }
-    block.append(chart);
-  }
-  target.append(block);
+  parent.append(summary);
 }
 async function renderReport(){
-  const revision=++reportRevision;
-  if(!me || $('analysis').classList.contains('hidden'))return;
-  const month=$('month').value, owner=me.id;
-  const panel=$('reportBody');
+  const rev=++reportRevision,month=$('month').value,owner=me?.id,panel=$('reportBody');
+  if(!owner||$('analysis').classList.contains('hidden'))return;
+  [...reportTabs.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===reportType)));
   panel.replaceChildren();
-  Array.from(reportTabs.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===reportType)));
-  if(reportType===1){
-    line(panel,'讀取年度資料中…');
-    try{
-      const rows=await api('/api/report-year?year='+month.slice(0,4));
-      if(revision!==reportRevision||owner!==me?.id||month!==$('month').value)return;
-      panel.replaceChildren();
-      const summary=totals(rows);
-      const incomeDetail=s=>'收入 '+fmt(s.income)+' ｜ 結餘 '+fmt(s.income-s.out);
-      showGroup(panel,month.slice(0,4)+' 年合計（已同步）',summary,incomeDetail(summary));
-      graph(panel,Array.from({length:12},(_,i)=>{const s=totals(rows.filter(x=>Number(x.period.slice(-2))===i+1));return [[(i+1)+'月收入',s.income],[(i+1)+'月支出',s.out]]}).flat(),'年度收支趨勢');
-      for(let i=1;i<=12;i++){
-        const period=month.slice(0,4)+'-'+String(i).padStart(2,'0');
-        const s=totals(rows.filter(x=>x.period===period));
-        showGroup(panel,i+' 月',s,incomeDetail(s));
-      }
-    }catch(error){if(revision===reportRevision)panel.textContent='年度資料讀取失敗，請連線後再點選年度報表。'}
-    return;
+  let rows=expenses;
+  if(reportType){
+    try{rows=await api('/api/report-year?year='+month.slice(0,4))}
+    catch{if(rev===reportRevision)panel.textContent='年度資料暫時無法讀取';return}
+    if(owner!==me?.id||month!==$('month').value||rev!==reportRevision)return;
   }
-  const groups=new Map();
-  for(const row of expenses.filter(x=>x.kind!=='income')){
-    if(!groups.has(row.category))groups.set(row.category,[]);
-    groups.get(row.category).push(row);
+  const header=document.createElement('article'),h=document.createElement('h3'),sum=totals(rows);
+  h.textContent=reportType?month.slice(0,4)+' 年收支（已同步）':month+' 收支';
+  header.append(h);cashSummary(header,sum.income,sum.out);panel.append(header);
+  if(reportType){
+    const values=Array.from({length:12},(_,i)=>{const s=totals(rows.filter(x=>Number(x.period.slice(-2))===i+1));return s.income-s.out});
+    const max=Math.max(1,...values.map(Math.abs));
+    values.forEach((v,i)=>{
+      const item=document.createElement('div'),n=document.createElement('b'),bar=document.createElement('progress');
+      item.className='netRow '+(v>0?'surplus':v<0?'deficit':'balanced');
+      bar.max=max;bar.value=Math.abs(v);bar.setAttribute('aria-label',(i+1)+'月盈餘');
+      n.textContent=(v>0?'+':v<0?'−':'')+fmt(Math.abs(v));item.append((i+1)+' 月',bar,n);panel.append(item)
+    });
+  }else{
+    const grouped=new Map();
+    for(const r of rows.filter(r=>r.kind!=='income'))grouped.set(r.category,(grouped.get(r.category)||0)+r.amount);
+    for(const [name,value] of [...grouped].sort((a,b)=>b[1]-a[1])){
+      const bar=document.createElement('progress');bar.max=Math.max(1,sum.out);bar.value=value;bar.setAttribute('aria-label',name);line(panel,name+' '+fmt(value));panel.append(bar)
+    }
   }
-  showGroup(panel,month+' 合計',totals(expenses));
-  const sorted=[...groups].map(([name,rows])=>[name,totals(rows)]).sort((a,b)=>b[1].out-a[1].out);
-  graph(panel,sorted.map(([name,s])=>[name,s.out]),'各分類支出');
-  for(const [category,s] of sorted)showGroup(panel,category,s);
 }
-function graph(panel,groups,title){
-  const figure=document.createElement('figure');
-  const caption=document.createElement('figcaption');caption.textContent=title;figure.append(caption);
-  const max=Math.max(1,...groups.map(x=>x[1]));
-  for(const [label,n] of groups){
-    const row=document.createElement('div'),bar=document.createElement('progress');
-    bar.max=max;bar.value=n;bar.setAttribute('aria-label',label);
-    row.append(label+' '+fmt(n),bar);figure.append(row);
+async function categoryChart(){
+  const rev=++chartRevision,m=$('month').value,owner=me?.id,range=categoryRange;
+  const monthNum=Number(m.slice(-2)),first=range==='quarter'?shift(m,-((monthNum-1)%3)):range==='year'?m.slice(0,4)+'-01':m;
+  const last=range==='year'?shift(first,11):range==='quarter'?shift(first,2):first;
+  [...$('categoryPeriod').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(range===['month','quarter','year'][i])));
+  const label=$('categoryPeriodLabel');label.textContent=first===last?m:first+' ～ '+last;
+  let rows;
+  if(range==='month')rows=expenses.filter(x=>x.kind!=='income').map(x=>({period:m,category:x.category,amount:x.amount}));
+  else{
+    draw(0,new Map(),()=>{});
+    try{
+      const [synced,pending]=await Promise.all([api('/api/category-period?from='+first+'&to='+last),offline.pending(owner)]);
+      rows=synced.concat(pending.filter(x=>x.kind!=='income'&&x.spent_on.slice(0,7)>=first&&x.spent_on.slice(0,7)<=last).map(x=>({...x,period:x.spent_on.slice(0,7)})));
+    }catch{if(rev===chartRevision)label.textContent+=' · 資料暫時無法讀取';return}
   }
-  panel.append(figure);
+  if(rev!==chartRevision||owner!==me?.id||m!==$('month').value)return;
+  const groups=new Map();for(const x of rows)groups.set(x.category,(groups.get(x.category)||0)+x.amount);
+  const all=rows.reduce((n,x)=>n+x.amount,0);
+  async function openMonth(month,category){
+    if($('month').value!==month){$('month').value=month;await refresh()}
+    dayFilter='';$('filter').value='all';$('search').value='';$('catFilter').value=category;render();page('history')
+  }
+  function drill(category){
+    if(range==='month')return openMonth(m,category);
+    const d=modal(category+' · '+label.textContent),parts=new Map();
+    for(const x of rows.filter(x=>x.category===category))parts.set(x.period,(parts.get(x.period)||0)+x.amount);
+    for(const [month,n] of [...parts].sort())d.append(button(month+' '+fmt(n),()=>{d.close();return openMonth(month,category)}));
+    d.append(button('關閉',()=>d.close()));
+  }
+  draw(all,new Map([...groups].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'zh-Hant'))),drill);
 }

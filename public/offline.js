@@ -20,7 +20,7 @@ const offline = (() => {
   const get=key=>store('readonly',s=>s.get(key));
   const put=(key,value)=>store('readwrite',s=>s.put(value,key));
   const getScope=()=>JSON.parse(localStorage.getItem(sessionKey)||'null');
-  const cacheable=url=>/^\/api\/(users|me|expenses|preferences|budget|allowances|recurrences|finance|card-options)(?:\?|$)/.test(url);
+  const cacheable=url=>/^\/api\/(users|me|expenses|preferences|budget|allowances|recurrences|finance|card-options|category-period|report-year)(?:\?|$)/.test(url);
   let syncing;
   async function request(url,opts,network){
     const method=opts.method||'GET';
@@ -33,7 +33,7 @@ const offline = (() => {
         localStorage.setItem(sessionKey,JSON.stringify({id:data.id,until:Date.now()+86400000}));
       }
       const current=getScope();
-      if(method==='GET' && current && cacheable(url))
+      if(method==='GET' && current && (url==='/api/me'||scope?.id===current.id) && cacheable(url))
         await put(current.id+':'+url,data).catch(()=>{});
       if(url==='/api/logout')await clear();
       return data;

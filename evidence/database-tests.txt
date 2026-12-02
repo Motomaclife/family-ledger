@@ -5,9 +5,11 @@ PASS 個人及家庭預算、零用錢隔離
 PASS 週期入帳月底校正及所有權
 PASS 信用卡無紀錄刪除、歷史保護、停用繳款、重新啟用及成員權限
 PASS 保費年繳閏日、提前部分繳、重送、既有帳款沖銷及刪改，貸款餘額，跨月卡費與權限
+PASS 同名沖銷、離線重送、跨期補繳、本息拆分、過期與月底、改名、校正、刪除回沖、封存及年度分類權限
 PASS 一次性 PIN 復原與舊登入撤銷
 SQLite snapshot verified
 PASS D1 匯入用 SQL 本地 SQLite 回讀，PIN 雜湊與收據保留、舊登入排除
 PASS 線上完整 SQLite 快照、獨立 DB_PATH 還原、PIN／歷史／設定相符
 PASS 暴力登入限流
 PASS 正式模式初始設定碼與安全 Cookie
+PASS 前一正式版 SQLite 貸款與還款實際升級、重啟去重及完整性

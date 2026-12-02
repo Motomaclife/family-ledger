@@ -17,6 +17,7 @@ async function changeCard(p,state){
 }
 const financeTypes={loan:'貸款',card:'信用卡',insurance:'保險與車險'};
 function financeForm(type){
+  if(type==='loan')return loanForm();
   const d=modal('新增'+financeTypes[type]), group=type==='loan'?'貸款':type==='card'?'信用卡':'保險';
   const name=field(d,type==='insurance'?'保單名稱':'項目名稱',input('text'));
   const list=document.createElement('datalist');list.id='financeNames';name.setAttribute('list',list.id);
@@ -58,7 +59,7 @@ function showPlans(target,plans,month){
     for(const p of plans.filter(x=>x.type===type)){
       const box=document.createElement('article');const strong=document.createElement('strong');strong.textContent=p.name;box.append(strong);const s=p.statement;
       if(!s)line(box,'本月無帳期 · '+p.start+' 起');
-      else if(type==='loan'){line(box,p.start+' ～ '+p.end);line(box,'總額 '+fmt(s.total)+'｜已還 '+fmt(s.paid)+'｜剩餘 '+fmt(s.remaining))}
+      else if(type==='loan'){line(box,p.start+' ～ '+p.end);line(box,'總額 '+fmt(s.total)+'｜已還 '+fmt(s.paid)+'｜剩餘 '+fmt(s.remaining));loanActions(box,p)}
       else{if(type==='card')line(box,s.from+' ～ '+s.until);
         line(box,(type==='card'?'本期累積（預估） ':'應繳保費 ')+fmt(s.total)+' · 繳款日 '+s.due);
         line(box,(s.paid>0&&s.remaining===0?'✓ 已繳納':s.paid?'已繳 '+fmt(s.paid):'未繳')+'｜差額 '+fmt(s.remaining));
@@ -81,10 +82,12 @@ window.plusRefresh=async()=>{
   const [allowances,plans,cardOptions]=await Promise.all([api('/api/allowances?month='+month),parent()?api('/api/finance?month='+month):[],api('/api/card-options')]);
   if(user!==me?.id||month!==$('month').value||revision!==settingsRevision)return;
   unavailableCards=new Set(cardOptions.filter(c=>c.state!=='active').map(c=>c.name));
-  financeChoices={'貸款':plans.filter(p=>p.type==='loan').map(p=>p.name),'信用卡':cardOptions.filter(c=>c.state==='active').map(c=>c.name)};
+  currentLoans=plans.filter(p=>p.type==='loan');
+  financeChoices={'貸款':plans.filter(p=>p.type==='loan'&&p.state==='active').map(p=>p.name),'信用卡':cardOptions.filter(c=>c.state==='active').map(c=>c.name)};
   renderSubcategories();cardPayments();
   const home=$('homeFinance');home.replaceChildren();
   if(parent()){
+    loanHome(home,plans,month);
     const due=plans.filter(p=>p.type==='insurance'&&p.statement?.remaining>0).sort((a,b)=>a.statement.due.localeCompare(b.statement.due));
     if(due.length){home.className='card';line(home,'本月待繳保費 '+fmt(due.reduce((a,p)=>a+p.statement.remaining,0)));for(const p of due)home.append(button(p.statement.due+' '+p.name+' '+fmt(p.statement.remaining),()=>payForm(p,month)))}
   }else{
