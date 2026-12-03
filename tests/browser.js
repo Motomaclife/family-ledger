@@ -30,6 +30,34 @@ async function main(){
     await page.locator('#settings > details button').filter({hasText:'管理分類'}).waitFor({state:'attached'});
     await page.evaluate(()=>navigator.serviceWorker.ready);
     await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+    const priorMonth=await page.locator('#month').inputValue();
+    for(const day of [1,2,3,4,5,6]){
+      const response=await context.request.post(url+'/api/expenses',{data:{title:'日期驗收'+day,category:'交通',subcategory:'捷運',payment:day===1?'其他':'悠遊卡',spent_on:'2025-04-0'+day,kind:day===3?'income':'expense',amount:20}});
+      assert.equal(response.status(),201);
+    }
+    await page.evaluate(async()=>{$('month').value='2025-04';await refresh();renderRecent(new Date('2025-04-04T15:59:59Z'))});
+    assert.deepEqual(await page.locator('#recent strong').allTextContents(),['日期驗收4','日期驗收2','日期驗收1']);
+    await page.evaluate(()=>renderRecent(new Date('2025-04-04T16:00:00Z')));
+    assert.deepEqual(await page.locator('#recent strong').allTextContents(),['日期驗收5','日期驗收4','日期驗收2']);
+    assert.equal(await page.locator('#records .record').count(),6);
+    await page.locator('nav [data-page=history]').click();
+    await page.locator('#records .record').filter({hasText:'日期驗收1'}).getByRole('button',{name:'編輯'}).click();
+    assert.equal(await page.locator('[name=payment]').inputValue(),'其他');
+    await page.locator('#save').click();await page.locator('#home').waitFor();
+    assert.equal((await (await context.request.get(url+'/api/expenses?month=2025-04')).json()).find(x=>x.title==='日期驗收1').payment,'其他');
+    await page.locator('nav [data-page=entry]').click();
+    await page.locator('[name=payment]').selectOption('悠遊卡');
+    assert.equal(await page.locator('[name=payment] option[value="其他"]').count(),0);
+    assert(await page.evaluate(()=>Object.keys(defaults).every(c=>Object.hasOwn(categoryIcons,c)&&defaults[c].every(n=>Object.hasOwn(subIcons,n)))));
+    await page.locator('[name=category]').selectOption('交通');
+    assert.equal(await page.locator('#subList option[value="捷運"]').textContent(),'🚇 捷運');
+    await page.locator('[name=category]').selectOption('飲料點心');
+    assert.equal(await page.locator('#subList option[value="點心"]').textContent(),'🍪 點心');
+    assert.equal(await page.locator('#subList option[value="手搖飲"]').textContent(),'🧋 手搖飲');
+    const fixtures=await (await context.request.get(url+'/api/expenses?month=2025-04')).json();
+    for(const row of fixtures)await context.request.delete(url+'/api/expenses/'+row.id);
+    await page.evaluate(async m=>{$('month').value=m;resetForm();await refresh()},priorMonth);
+    console.log('PASS 台灣午夜、未來開銷、舊付款方式、悠遊卡與全部預設分類圖示');
     async function expand(label){await page.locator('#settings > details').filter({hasText:label}).first().evaluate(el=>el.open=true)}
     async function entry(title,amount,photo){
       await page.locator('nav [data-page=entry]').click();

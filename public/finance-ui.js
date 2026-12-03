@@ -3,7 +3,7 @@ let financeChoices={};
 let unavailableCards=new Set();
 function cardPayments(){
   const payment=form.payment,previous=payment.value;
-  const options=new Set(['現金','信用卡','LINE Pay','轉帳','其他',...categoryConfig('信用卡').children,...(financeChoices['信用卡']||[])]);
+  const options=new Set(['現金','信用卡','LINE Pay','轉帳','悠遊卡',...categoryConfig('信用卡').children,...(financeChoices['信用卡']||[])]);
   for(const n of unavailableCards)options.delete(n);
   const original=editing&&expenses.find(x=>x.id===editing);
   if(original?.payment)options.add(original.payment);
