@@ -132,7 +132,11 @@ async function main(){
   assert.equal((await statements('2025-03')).find(p=>p.id===card).statement.total,130);
   await state(card,'inactive','deleted',409);
   await state(card,'inactive','active',200,mom);
-  assert.equal((await statement(card)).paid,260);
+  const paidCard=await statement(card);
+  assert.equal(paidCard.paid,260);
+  assert.deepEqual(paidCard.items.map(x=>[x.spent_on,x.amount,x.owner]),[['2025-02-10',130,'媽媽'],['2025-01-11',130,'媽媽']]);
+  assert.equal(paidCard.items.reduce((sum,x)=>sum+x.amount,0),paidCard.total);
+  assert.deepEqual((await statements('2025-03')).find(p=>p.id===card).statement.items.map(x=>x.spent_on),['2025-02-11']);
   const blank={name:'測試卡',start:'2025-01-01',end:'2025-01-31',due_day:16};
   const empty=(await requestPlan('card',blank)).body.id;
   await state(empty,'active','deleted');

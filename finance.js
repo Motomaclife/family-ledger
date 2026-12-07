@@ -42,9 +42,17 @@ module.exports = function installFinance(app, db, session, isParent, validDate, 
     const previous=monthDate(month,close,-1);
     const since=new Date(previous+'T00:00:00Z');since.setUTCDate(since.getUTCDate()+1);
     const from=month===p.end.slice(0,7)?p.start:since.toISOString().slice(0,10);
-    const total=db.prepare("SELECT COALESCE(SUM(amount),0) n FROM expenses WHERE spent_on BETWEEN ? AND ? AND kind='expense' AND ((category='信用卡' AND subcategory=?) OR ((category!='信用卡' OR subcategory='') AND payment=?))").get(from,until,p.name,p.name).n;
+    const items=db.prepare(`
+      SELECT e.id,e.spent_on,e.title,e.amount,e.category,e.subcategory,u.name AS owner
+      FROM expenses e JOIN users u ON u.id=e.user_id
+      WHERE e.spent_on BETWEEN ? AND ? AND e.kind='expense'
+        AND ((e.category='信用卡' AND e.subcategory=?)
+          OR ((e.category!='信用卡' OR e.subcategory='') AND e.payment=?))
+      ORDER BY e.spent_on DESC,e.id DESC
+    `).all(from,until,p.name,p.name);
+    const total=items.reduce((sum,item)=>sum+item.amount,0);
     const paid=db.prepare('SELECT paid FROM card_statements WHERE plan_id=? AND period=?').get(p.id,month)?.paid||0;
-    return {from,until,due:due>=until?due:monthDate(month,p.due_day,1),total,paid,remaining:total-paid};
+    return {from,until,items,due:due>=until?due:monthDate(month,p.due_day,1),total,paid,remaining:total-paid};
   }
   app.get('/api/card-options',session,(req,res)=>{
     res.json(db.prepare("SELECT name,state FROM plans WHERE type='card' ORDER BY id").all());

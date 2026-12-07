@@ -43,6 +43,11 @@ async function main(){
     await page.locator('nav [data-page=history]').click();
     await page.locator('#records .record').filter({hasText:'日期驗收1'}).getByRole('button',{name:'編輯'}).click();
     assert.equal(await page.locator('[name=payment]').inputValue(),'其他');
+    await page.locator('[name=title]').fill('取消的修改');
+    await page.locator('#cancel').click();
+    await page.locator('#history').waitFor();
+    await page.locator('#records .record').filter({hasText:'日期驗收1'}).getByRole('button',{name:'編輯'}).click();
+    assert.equal(await page.locator('[name=title]').inputValue(),'日期驗收1');
     await page.locator('#save').click();await page.locator('#home').waitFor();
     assert.equal((await (await context.request.get(url+'/api/expenses?month=2025-04')).json()).find(x=>x.title==='日期驗收1').payment,'其他');
     await page.locator('nav [data-page=entry]').click();
@@ -120,6 +125,14 @@ async function main(){
     await page.locator('dialog').getByRole('button',{name:'儲存',exact:true}).click();
     await page.locator('#settings article strong').getByText(cardName,{exact:true}).waitFor({state:'attached'});
     const cardRow=page.locator('#settings article').filter({has:page.locator('strong:text-is("新光媽咪")')});
+    const charge=await context.request.post(url+'/api/expenses',{data:{title:'帳單逐筆驗收',kind:'expense',category:'餐飲',payment:cardName,spent_on:m+'-01',amount:2822}});
+    assert.equal(charge.status(),201);
+    await page.evaluate(()=>refresh());await openCards();
+    await cardRow.getByText('本期款項明細（1 筆）').click();
+    await cardRow.getByText('帳單逐筆驗收 · NT$ 2,822').waitFor();
+    await cardRow.getByText('合計 NT$ 2,822').waitFor();
+    assert.equal((await context.request.delete(url+'/api/expenses/'+(await charge.json()).id)).status(),200);
+    await page.evaluate(()=>refresh());
     await openCards();await cardRow.getByRole('button',{name:'停用信用卡'}).click();
     await page.waitForFunction(()=>!Array.from(form.payment.options).some(o=>o.value==='新光媽咪'));
     await page.locator('nav [data-page=entry]').click();

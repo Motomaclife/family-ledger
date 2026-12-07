@@ -51,6 +51,21 @@ function payForm(p,month){
     finally{submit.disabled=false}
   });d.append(submit,button('取消',()=>d.close()));
 }
+function statementDetails(statement){
+  const details=document.createElement('details'),summary=document.createElement('summary');
+  summary.textContent='本期款項明細（'+statement.items.length+' 筆）';
+  details.append(summary);
+  for(const item of statement.items){
+    const row=document.createElement('div'),title=document.createElement('strong');
+    row.className='statementItem';
+    title.textContent=item.title+' · '+fmt(item.amount);
+    row.append(title);
+    line(row,[item.spent_on,item.owner,item.category,item.subcategory].filter(Boolean).join(' · '));
+    details.append(row);
+  }
+  line(details,statement.items.length?'合計 '+fmt(statement.total):'本期沒有刷卡紀錄');
+  return details;
+}
 function showPlans(target,plans,month){
   for(const [type,label] of Object.entries(financeTypes)){
     const details=document.createElement('details'),title=document.createElement('summary');title.textContent=label;details.append(title,button('新增'+label,()=>financeForm(type)));
@@ -63,6 +78,7 @@ function showPlans(target,plans,month){
       else{if(type==='card')line(box,s.from+' ～ '+s.until);
         line(box,(type==='card'?'本期累積（預估） ':'應繳保費 ')+fmt(s.total)+' · 繳款日 '+s.due);
         line(box,(s.paid>0&&s.remaining===0?'✓ 已繳納':s.paid?'已繳 '+fmt(s.paid):'未繳')+'｜差額 '+fmt(s.remaining));
+        if(type==='card' && Array.isArray(s.items))box.append(statementDetails(s));
         if(s.remaining<0)line(box,'已繳超過目前帳款 '+fmt(-s.remaining));
         if(s.remaining>0)box.append(button(type==='card'?'勾選已繳納':'繳納或連結支出',()=>payForm(p,month)))}
       if(type==='card'){

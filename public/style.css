@@ -63,3 +63,5 @@ dialog button{margin:3px}
 .netRow.surplus progress::-moz-progress-bar{background:#245994}
 .netRow.deficit progress::-moz-progress-bar{background:#ae334b}
 .loanBills button{display:block;margin:.4rem 0}
+
+.statementItem{padding:.5rem 0;border-bottom:1px solid #eddad5;overflow-wrap:anywhere}
