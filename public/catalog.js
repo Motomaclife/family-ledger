@@ -31,7 +31,7 @@ function renderSubcategories(){
   const options=new Set([...catalog,...(financeChoices[category]||[])]);
   if(category==='信用卡'){
     for(const name of unavailableCards)options.delete(name);
-    if(unavailableCards.has(sub)&&!(editing&&expenses.some(x=>x.id===editing&&x.category===category&&x.subcategory===sub)))form.subcategory.value='';
+    if(unavailableCards.has(sub)&&!(editing&&historyRows.some(x=>x.id===editing&&x.category===category&&x.subcategory===sub)))form.subcategory.value='';
   }
   if(form.subcategory.value)options.add(form.subcategory.value);
   options.delete(other);

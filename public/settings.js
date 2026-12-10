@@ -38,7 +38,7 @@ function grid(){
     const icon=categoryConfig(n).icon;if(icon.startsWith('data:')){const img=new Image();img.src=icon;img.className='catIcon';b.prepend(img)}
     b.addEventListener('click',entryLoanFields);b.classList.toggle('chosen',selected===n);box.append(b)}
   renderSubcategories();const filter=$('catFilter'),old=filter.value;
-  filter.replaceChildren(new Option('全部',''),...[...new Set([...names,...expenses.map(e=>e.category)])].map(n=>new Option(n,n)));filter.value=old;
+  filter.replaceChildren(new Option('全部',''),...[...new Set([...names,...historyRows.map(e=>e.category),...(old?[old]:[])])].map(n=>new Option(n,n)));filter.value=old;
 }
 function field(root,label,control){control.setAttribute('aria-label',label);const l=document.createElement('label');l.append(label,control);root.append(l);return control}
 function input(type,value=''){const e=document.createElement('input');e.type=type;e.value=value;return e}

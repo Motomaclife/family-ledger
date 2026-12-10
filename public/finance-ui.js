@@ -5,7 +5,7 @@ function cardPayments(){
   const payment=form.payment,previous=payment.value;
   const options=new Set(['現金','信用卡','LINE Pay','轉帳','悠遊卡',...categoryConfig('信用卡').children,...(financeChoices['信用卡']||[])]);
   for(const n of unavailableCards)options.delete(n);
-  const original=editing&&expenses.find(x=>x.id===editing);
+  const original=editing&&historyRows.find(x=>x.id===editing);
   if(original?.payment)options.add(original.payment);
   payment.replaceChildren(...[...options].map(n=>new Option(n==='信用卡'?'信用卡（未指定卡片）':n,n)));
   if(options.has(previous))payment.value=previous;
@@ -94,22 +94,30 @@ function cardOverview(cards,month){
 }
 function showPlans(target,plans,month){
   for(const [type,label] of Object.entries(financeTypes)){
-    const details=document.createElement('details'),title=document.createElement('summary');title.textContent=label;details.append(title);
+    const details=document.createElement('details'),title=document.createElement('summary');details.dataset.key=type;title.textContent=label;details.append(title);
     const group=plans.filter(x=>x.type===type);
     if(type==='card'&&group.length)details.append(cardOverview(group,month));
     details.append(button('新增'+label,()=>financeForm(type)));
     const archived=document.createElement('details');
-    if(type==='card'){const label=document.createElement('summary');label.textContent='已停用卡片';archived.append(label)}
+    if(type==='card'){const label=document.createElement('summary');archived.dataset.key='inactive';label.textContent='已停用卡片';archived.append(label)}
     for(const p of group){
       const box=document.createElement('article');const strong=document.createElement('strong');strong.textContent=p.name;box.append(strong);const s=p.statement;
       if(!s)line(box,'本月無帳期 · '+p.start+' 起');
-      else if(type==='loan'){line(box,p.start+' ～ '+p.end);line(box,'總額 '+fmt(s.total)+'｜已還 '+fmt(s.paid)+'｜剩餘 '+fmt(s.remaining));loanActions(box,p)}
+      else if(type==='loan'){line(box,p.start+' ～ '+p.end);line(box,'總額 '+fmt(s.total)+'｜已還 '+fmt(s.paid)+'｜剩餘 '+fmt(s.remaining));
+        const due=s.dues.find(x=>x.month===month);
+        if(due){
+          line(box,due.due+' 應繳 '+fmt(due.total)+' · 已繳 '+fmt(due.paid));
+          line(box,due.remaining?(due.overdue?'逾期 ':'待繳 ')+fmt(due.remaining):'✓ 已繳納');
+        }else line(box,s.terms?'本月無應繳期款':'尚未設定每期金額與期限');
+        loanActions(box,p);
+      }
       else{if(type==='card')line(box,s.from+' ～ '+s.until);
         line(box,(type==='card'?'本期累積（預估） ':'應繳保費 ')+fmt(s.total)+' · 繳款日 '+s.due);
         line(box,(s.paid>0&&s.remaining===0?'✓ 已繳納':s.paid?'已繳 '+fmt(s.paid):'未繳')+'｜差額 '+fmt(s.remaining));
         if(type==='card' && Array.isArray(s.items))box.append(statementDetails(s));
         if(s.remaining<0)line(box,'已繳超過目前帳款 '+fmt(-s.remaining));
         if(s.remaining>0)box.append(button(type==='card'?'勾選已繳納':'繳納或連結支出',()=>payForm(p,month)))}
+      for(const section of box.querySelectorAll('details'))section.dataset.key=type+'-'+p.id;
       if(type==='card'){
         const next=p.nextStatement;
         if(next){
@@ -149,6 +157,7 @@ window.plusRefresh=async()=>{
     const balance=expenses.reduce((n,e)=>n+(e.kind==='income'?e.amount:-e.amount),allowance);
     home.className='card';line(home,'本月可用餘額 '+fmt(balance));line(home,'零用錢 '+fmt(allowance)+' ＋ 其他收入 − 支出');
   }
+  const oldPanel=$('planPeriod');
   const el=$('extraSettings'),items=[...el.children];
   const previousGroups=[...document.querySelectorAll('#settings > details')];
   const groups=['🗂️ 記帳與分類','👛 家庭財務','🎨 外觀與角色','🔐 帳號與 PIN','☁️ 備份與同步'].map((label,i)=>{
@@ -160,7 +169,14 @@ window.plusRefresh=async()=>{
   groups[1].before($('budget').closest('label'),$('saveBudget'));
   groups[3].before($('logout'));
   for(const item of items){const t=item.textContent;const index=/PIN/.test(t)?3:/下載|備份|匯出/.test(t)?4:/主題|等級|成就|活躍|回顧/.test(t)?2:/分類/.test(t)&&!t.includes('預算')?0:1;groups[index].append(item)}
-  if(parent())showPlans(groups[1],plans,month);
-  groups[4].append(button('匯出當月 CSV',()=>$('export').click()));line(groups[4],$('syncState').textContent||'已同步');
+  if(parent()){
+    const panel=oldPanel||document.createElement('div');
+    panel.id='planPeriod';
+    groups[1].append(panel);
+    const period=financeMonth||month;
+    try{await loadFinance(period,period===month?plans:null)}
+    catch(error){panel.replaceChildren(monthPicker('financeMonth','帳單',period,loadFinance));line(panel,error.message)}
+  }
+  groups[4].append(button('匯出明細頁所選月份 CSV',()=>$('export').click()));line(groups[4],$('syncState').textContent||'已同步');
 
 };

@@ -71,3 +71,7 @@ dialog button{margin:3px}
 .cardOverview b{margin-left:auto}
 .cardOverview>div:last-of-type,.cardForecast{color:#216450;font-weight:700}
 .cardForecast small,.cardOverview small{display:block;color:#735347;font-weight:400;margin-top:4px}
+.queryMonth{display:grid;grid-template-columns:36px minmax(0,1fr) 36px 50px;align-items:center;gap:4px;margin:12px 0}
+.queryMonth button,.queryMonth input{box-sizing:border-box;margin:0;min-width:0;width:100%;padding:4px 2px;height:44px;text-align:center;font-size:16px}
+.queryMonth button:first-child,.queryMonth button:nth-child(3){font-size:24px}
+#historyPeriod{margin-bottom:12px}

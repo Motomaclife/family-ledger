@@ -62,7 +62,10 @@ async function categoryChart(){
   const groups=new Map();for(const x of rows)groups.set(x.category,(groups.get(x.category)||0)+x.amount);
   const all=rows.reduce((n,x)=>n+x.amount,0);
   async function openMonth(month,category){
-    if($('month').value!==month){$('month').value=month;await refresh()}
+    if(historyMonth!==month){
+      await loadHistory(month,month===$('month').value?expenses:null);
+      if(historyMonth!==month)return;
+    }
     dayFilter='';$('filter').value='all';$('search').value='';$('catFilter').value=category;render();page('history')
   }
   function drill(category){
