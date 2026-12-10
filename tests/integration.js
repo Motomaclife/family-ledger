@@ -132,6 +132,8 @@ async function main(){
   assert.equal((await statements('2025-03')).find(p=>p.id===card).statement.total,130);
   await state(card,'inactive','deleted',409);
   await state(card,'inactive','active',200,mom);
+  const febCard=(await statements('2025-02')).find(p=>p.id===card);
+  assert.deepEqual(febCard.nextStatement,{from:'2025-02-11',until:'2025-03-10',total:130});
   const paidCard=await statement(card);
   assert.equal(paidCard.paid,260);
   assert.deepEqual(paidCard.items.map(x=>[x.spent_on,x.amount,x.owner]),[['2025-02-10',130,'媽媽'],['2025-01-11',130,'媽媽']]);

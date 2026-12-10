@@ -66,12 +66,41 @@ function statementDetails(statement){
   line(details,statement.items.length?'合計 '+fmt(statement.total):'本期沒有刷卡紀錄');
   return details;
 }
+function cardOverview(cards,month){
+  const panel=document.createElement('div');
+  panel.className='cardOverview';
+  const heading=document.createElement('strong');
+  heading.textContent=month+' 結帳 · 全部信用卡';
+  panel.append(heading);
+  const total=cards.reduce((sum,c)=>sum+(c.statement?.total??0),0);
+  const unpaid=cards.reduce((sum,c)=>sum+Math.max(0,c.statement?.remaining??0),0);
+  const hasForecast=cards.every(c=>c.nextStatement!==undefined);
+  const forecast=cards.reduce((sum,c)=>sum+(c.nextStatement?.total??0),0);
+  for(const [name,amount] of [
+    ['本期累積總額',fmt(total)],
+    ['本期尚未繳納',fmt(unpaid)],
+    ['下期預估總額（'+shift(month,1)+'）',hasForecast?fmt(forecast):'連線後更新']
+  ]){
+    const row=document.createElement('div'),value=document.createElement('b');
+    value.textContent=amount;
+    row.append(name,value);
+    panel.append(row);
+  }
+  const note=document.createElement('small');
+  note.textContent='依各卡結帳日計算，僅含已記帳款項。';
+  if(cards.some(c=>c.state==='inactive'))note.textContent+='含已停用卡片。';
+  panel.append(note);
+  return panel;
+}
 function showPlans(target,plans,month){
   for(const [type,label] of Object.entries(financeTypes)){
-    const details=document.createElement('details'),title=document.createElement('summary');title.textContent=label;details.append(title,button('新增'+label,()=>financeForm(type)));
+    const details=document.createElement('details'),title=document.createElement('summary');title.textContent=label;details.append(title);
+    const group=plans.filter(x=>x.type===type);
+    if(type==='card'&&group.length)details.append(cardOverview(group,month));
+    details.append(button('新增'+label,()=>financeForm(type)));
     const archived=document.createElement('details');
     if(type==='card'){const label=document.createElement('summary');label.textContent='已停用卡片';archived.append(label)}
-    for(const p of plans.filter(x=>x.type===type)){
+    for(const p of group){
       const box=document.createElement('article');const strong=document.createElement('strong');strong.textContent=p.name;box.append(strong);const s=p.statement;
       if(!s)line(box,'本月無帳期 · '+p.start+' 起');
       else if(type==='loan'){line(box,p.start+' ～ '+p.end);line(box,'總額 '+fmt(s.total)+'｜已還 '+fmt(s.paid)+'｜剩餘 '+fmt(s.remaining));loanActions(box,p)}
@@ -82,6 +111,15 @@ function showPlans(target,plans,month){
         if(s.remaining<0)line(box,'已繳超過目前帳款 '+fmt(-s.remaining));
         if(s.remaining>0)box.append(button(type==='card'?'勾選已繳納':'繳納或連結支出',()=>payForm(p,month)))}
       if(type==='card'){
+        const next=p.nextStatement;
+        if(next){
+          const estimate=document.createElement('div');
+          estimate.className='cardForecast';
+          const dates=document.createElement('small');
+          dates.textContent=next.from+' ～ '+next.until;
+          estimate.append('下期預估 '+fmt(next.total),dates);
+          box.append(estimate);
+        }else line(box,next===null?'下期無帳期':'下期預估待連線更新');
         const inactive=p.state==='inactive';
         box.append(button(inactive?'重新啟用':'停用信用卡',()=>changeCard(p,inactive?'active':'inactive')));
         if(p.canDelete)box.append(button('刪除信用卡',()=>changeCard(p,'deleted')));

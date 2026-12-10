@@ -128,6 +128,24 @@ async function main(){
     const charge=await context.request.post(url+'/api/expenses',{data:{title:'帳單逐筆驗收',kind:'expense',category:'餐飲',payment:cardName,spent_on:m+'-01',amount:2822}});
     assert.equal(charge.status(),201);
     await page.evaluate(()=>refresh());await openCards();
+    const nextMonth=await page.evaluate(()=>shift($('month').value,1));
+    const second=await context.request.post(url+'/api/finance',{data:{type:'card',name:'驗收卡',start:'2025-01-11',end:'2025-02-10',due_day:25}});
+    assert.equal(second.status(),201);
+    const nextCharges=[];
+    for(const [payment,spent_on,amount] of [[cardName,nextMonth+'-01',700],['驗收卡',m+'-11',450]]){
+      const response=await context.request.post(url+'/api/expenses',{data:{title:'下期測試',kind:'expense',category:'餐飲',payment,spent_on,amount}});
+      assert.equal(response.status(),201);
+      nextCharges.push((await response.json()).id);
+    }
+    await page.evaluate(()=>refresh());await openCards();
+    const overview=page.locator('.cardOverview');
+    assert.deepEqual(await overview.locator('b').allTextContents(),['NT$ 2,822','NT$ 2,822','NT$ 1,150']);
+    await cardRow.getByText('下期預估 NT$ 700',{exact:false}).waitFor();
+    await page.locator('.cardForecast').filter({hasText:'NT$ 450'}).getByText(m+'-11 ～ '+nextMonth+'-10').waitFor();
+    assert.equal(await page.locator('#month').inputValue(),m);
+    for(const id of nextCharges)assert.equal((await context.request.delete(url+'/api/expenses/'+id)).status(),200);
+    assert.equal((await context.request.patch(url+'/api/finance/'+(await second.json()).id+'/card-state',{data:{state:'deleted',expected:'active'}})).status(),200);
+    console.log('PASS 兩張卡不同結帳日、本期累積與未繳、下期預估合計及個別帳期');
     await cardRow.getByText('本期款項明細（1 筆）').click();
     await cardRow.getByText('帳單逐筆驗收 · NT$ 2,822').waitFor();
     await cardRow.getByText('合計 NT$ 2,822').waitFor();

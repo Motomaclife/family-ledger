@@ -75,7 +75,17 @@ module.exports = function installFinance(app, db, session, isParent, validDate, 
   });
   app.get('/api/finance',session,guard,(req,res)=>{
     if(!validMonth(req.query.month))return res.status(400).json({error:'月份錯誤'});
-    res.json(db.prepare("SELECT * FROM plans WHERE state!='deleted' ORDER BY type,id").all().map(p=>({...p,statement:statement(p,req.query.month),canDelete:p.type==='card'&&!hasHistory(p)})));
+    const month=req.query.month;
+    const nextMonth=monthDate(month,1,1).slice(0,7);
+    const plans=db.prepare("SELECT * FROM plans WHERE state!='deleted' ORDER BY type,id").all();
+    res.json(plans.map(p=>{
+      const result={...p,statement:statement(p,month),canDelete:p.type==='card'&&!hasHistory(p)};
+      if(p.type==='card'){
+        const next=statement(p,nextMonth);
+        result.nextStatement=next && {from:next.from,until:next.until,total:next.total};
+      }
+      return result;
+    }));
   });
   app.post('/api/finance',session,guard,(req,res)=>{
     const {type,name,start,end='',amount=0,cadence='monthly',due_day}=req.body;
