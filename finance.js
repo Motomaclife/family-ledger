@@ -36,12 +36,21 @@ module.exports = function installFinance(app, db, session, isParent, validDate, 
       return {due,total:p.amount,paid,remaining:p.amount-paid};
     }
     if(p.type==='loan')return loans.summary(p,month);
+    // A statement belongs to the month its payment due date falls in;
+    // the closing date only decides which purchases it contains.
     const close=Number(p.end.slice(-2));
-    const until=monthDate(month,close);
-    if(until<p.end)return null;
-    const previous=monthDate(month,close,-1);
+    let closingMonth=null,until=null,dueDate=null;
+    for(const offset of [-1,0]){
+      const candidate=monthDate(month,1,offset).slice(0,7);
+      const candidateUntil=monthDate(candidate,close);
+      let candidateDue=monthDate(candidate,p.due_day);
+      if(candidateDue<candidateUntil)candidateDue=monthDate(candidate,p.due_day,1);
+      if(candidateDue.slice(0,7)===month){closingMonth=candidate;until=candidateUntil;dueDate=candidateDue;break}
+    }
+    if(!closingMonth||until<p.end)return null;
+    const previous=monthDate(closingMonth,close,-1);
     const since=new Date(previous+'T00:00:00Z');since.setUTCDate(since.getUTCDate()+1);
-    const from=month===p.end.slice(0,7)?p.start:since.toISOString().slice(0,10);
+    const from=closingMonth===p.end.slice(0,7)?p.start:since.toISOString().slice(0,10);
     const items=db.prepare(`
       SELECT e.id,e.spent_on,e.title,e.amount,e.category,e.subcategory,u.name AS owner
       FROM expenses e JOIN users u ON u.id=e.user_id
@@ -51,8 +60,9 @@ module.exports = function installFinance(app, db, session, isParent, validDate, 
       ORDER BY e.spent_on DESC,e.id DESC
     `).all(from,until,p.name,p.name);
     const total=items.reduce((sum,item)=>sum+item.amount,0);
-    const paid=db.prepare('SELECT paid FROM card_statements WHERE plan_id=? AND period=?').get(p.id,month)?.paid||0;
-    return {from,until,items,due:due>=until?due:monthDate(month,p.due_day,1),total,paid,remaining:total-paid};
+    // Paid records stay keyed by closing month so history survives regrouping.
+    const paid=db.prepare('SELECT paid FROM card_statements WHERE plan_id=? AND period=?').get(p.id,closingMonth)?.paid||0;
+    return {from,until,items,period:closingMonth,due:dueDate,total,paid,remaining:total-paid};
   }
   app.get('/api/card-options',session,(req,res)=>{
     res.json(db.prepare("SELECT name,state FROM plans WHERE type='card' ORDER BY id").all());
@@ -82,7 +92,7 @@ module.exports = function installFinance(app, db, session, isParent, validDate, 
       const result={...p,statement:statement(p,month),canDelete:p.type==='card'&&!hasHistory(p)};
       if(p.type==='card'){
         const next=statement(p,nextMonth);
-        result.nextStatement=next && {from:next.from,until:next.until,total:next.total,currentMonthTotal:next.items.filter(item=>item.spent_on.startsWith(month)).reduce((sum,item)=>sum+item.amount,0)};
+        result.nextStatement=next && {from:next.from,until:next.until,due:next.due,total:next.total,currentMonthTotal:next.items.filter(item=>item.spent_on.startsWith(month)).reduce((sum,item)=>sum+item.amount,0)};
       }
       return result;
     }));
@@ -113,7 +123,7 @@ module.exports = function installFinance(app, db, session, isParent, validDate, 
       const s=statement(p,month);
       if(!s||expected!==s.remaining||s.remaining<=0)return '本期金額已更新，請重新整理';
       if(p.type==='card'){
-        db.prepare('INSERT OR REPLACE INTO card_statements VALUES(?,?,?)').run(p.id,month,s.total);
+        db.prepare('INSERT OR REPLACE INTO card_statements VALUES(?,?,?)').run(p.id,s.period||month,s.total);
         return;
       }
       let id=expenseId;

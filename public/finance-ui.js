@@ -88,7 +88,7 @@ function cardOverview(cards,month){
   const panel=document.createElement('div');
   panel.className='cardOverview';
   const heading=document.createElement('strong');
-  heading.textContent=month+' 結帳 · 全部信用卡';
+  heading.textContent=month+' 繳款 · 全部信用卡';
   panel.append(heading);
   const total=cards.reduce((sum,c)=>sum+(c.statement?.total??0),0);
   const unpaid=cards.reduce((sum,c)=>sum+Math.max(0,c.statement?.remaining??0),0);
@@ -105,7 +105,7 @@ function cardOverview(cards,month){
     panel.append(row);
   }
   const note=document.createElement('small');
-  note.textContent='依各卡結帳日計算，僅含已記帳款項。';
+  note.textContent='依各卡繳款日分期，結帳日決定消費歸屬，僅含已記帳款項。';
   if(cards.some(c=>c.state==='inactive'))note.textContent+='含已停用卡片。';
   panel.append(note);
   return panel;
@@ -142,7 +142,7 @@ function showPlans(target,plans,month){
           const estimate=document.createElement('div');
           estimate.className='cardForecast';
           const dates=document.createElement('small');
-          dates.textContent=next.from+' ～ '+next.until;
+          dates.textContent=next.from+' ～ '+next.until+(next.due?' · 繳款日 '+next.due:'');
           estimate.append('下期預估 '+fmt(next.total),dates);
           box.append(estimate);
         }else line(box,next===null?'下期無帳期':'下期預估待連線更新');

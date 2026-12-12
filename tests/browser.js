@@ -139,6 +139,7 @@ async function main(){
     await page.getByLabel('項目名稱').fill(cardName);
     await page.getByLabel('首期帳單起日').fill('2025-01-01');
     await page.getByLabel('首期結帳日').fill('2025-01-31');
+    await page.getByLabel('每月繳款日').selectOption('31');
     await page.locator('dialog').getByRole('button',{name:'儲存',exact:true}).click();
     await page.locator('#settings article strong').getByText(cardName,{exact:true}).waitFor({state:'attached'});
     const cardRow=page.locator('#settings article').filter({has:page.locator('strong:text-is("新光媽咪")')});

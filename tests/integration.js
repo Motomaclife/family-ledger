@@ -133,7 +133,7 @@ async function main(){
   await state(card,'inactive','deleted',409);
   await state(card,'inactive','active',200,mom);
   const febCard=(await statements('2025-02')).find(p=>p.id===card);
-  assert.deepEqual(febCard.nextStatement,{from:'2025-02-11',until:'2025-03-10',total:130,currentMonthTotal:130});
+  assert.deepEqual(febCard.nextStatement,{from:'2025-02-11',until:'2025-03-10',due:'2025-03-26',total:130,currentMonthTotal:130});
   const paidCard=await statement(card);
   assert.equal(paidCard.paid,260);
   assert.deepEqual(paidCard.items.map(x=>[x.spent_on,x.amount,x.owner]),[['2025-02-10',130,'媽媽'],['2025-01-11',130,'媽媽']]);
@@ -141,20 +141,28 @@ async function main(){
   assert.deepEqual((await statements('2025-03')).find(p=>p.id===card).statement.items.map(x=>x.spent_on),['2025-02-11']);
   const secondCard=(await requestPlan('card',{name:'中信石油',start:'2025-01-21',end:'2025-02-20',due_day:5})).body.id;
   for(const [payment,spent_on,amount] of [
-    ['中信石油','2025-02-20',200], // 結帳日當天：本期
-    ['中信石油','2025-02-21',300], // 結帳日後：下期，且屬於 2 月支出
-    ['中信石油','2025-03-05',400], // 下期帳單，但不屬於 2 月支出
+    ['中信石油','2025-02-20',200], // 結帳日當天：3/5 繳款，屬 3 月期
+    ['中信石油','2025-02-21',300], // 結帳日後：4/5 繳款，屬 4 月期
+    ['中信石油','2025-03-05',400], // 同屬 4 月期，但不屬於 2 月支出
     ['現金','2025-02-25',500] // 非信用卡：不計入
   ])await api('expenses',{cookie:mom,method:'POST',body:{...purchase,payment,spent_on,amount},status:201});
+  // Periods follow the payment due date: 中信石油 closes on the 20th, due on the 5th next month.
   const febPlans=await statements('2025-02');
   const febSecond=febPlans.find(p=>p.id===secondCard);
-  assert.deepEqual(febSecond.nextStatement,{from:'2025-02-21',until:'2025-03-20',total:700,currentMonthTotal:300});
-  assert.equal(febPlans.filter(p=>p.type==='card').reduce((sum,p)=>sum+(p.nextStatement?.currentMonthTotal||0),0),430);
+  assert.equal(febSecond.statement,null); // nothing due in February yet
+  assert.deepEqual(febSecond.nextStatement,{from:'2025-01-21',until:'2025-02-20',due:'2025-03-05',total:200,currentMonthTotal:200});
+  assert.equal(febPlans.filter(p=>p.type==='card').reduce((sum,p)=>sum+(p.nextStatement?.currentMonthTotal||0),0),330);
   const marPlans=await statements('2025-03');
   assert.equal(marPlans.find(p=>p.id===card).nextStatement.currentMonthTotal,0);
-  assert.equal(marPlans.find(p=>p.id===secondCard).nextStatement.currentMonthTotal,0);
+  const marSecond=marPlans.find(p=>p.id===secondCard);
+  assert.equal(marSecond.statement.due,'2025-03-05');
+  assert.equal(marSecond.statement.total,200);
+  assert.deepEqual(marSecond.nextStatement,{from:'2025-02-21',until:'2025-03-20',due:'2025-04-05',total:700,currentMonthTotal:400});
   assert.equal((await statements('2025-01')).find(p=>p.id===card).nextStatement.currentMonthTotal,130);
-  console.log('PASS 本月支出下期信用卡子集：跨結帳日、多張卡、現金排除、下月初不混入及月份切換');
+  // Paying the March-due statement keeps the paid record on its closing month.
+  await api('finance/'+secondCard+'/pay',{cookie:dad,method:'POST',body:{month:'2025-03',expected:200}});
+  assert.equal((await statements('2025-03')).find(p=>p.id===secondCard).statement.remaining,0);
+  console.log('PASS 信用卡依繳款日分期：本期／下期、首頁下期子集、已繳紀錄保留及月份切換');
   const blank={name:'測試卡',start:'2025-01-01',end:'2025-01-31',due_day:16};
   const empty=(await requestPlan('card',blank)).body.id;
   await state(empty,'active','deleted');
