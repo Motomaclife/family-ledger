@@ -152,6 +152,9 @@ async function main(){
   assert.equal(febSecond.statement,null); // nothing due in February yet
   assert.deepEqual(febSecond.nextStatement,{from:'2025-01-21',until:'2025-02-20',due:'2025-03-05',total:200,currentMonthTotal:200});
   assert.equal(febPlans.filter(p=>p.type==='card').reduce((sum,p)=>sum+(p.nextStatement?.currentMonthTotal||0),0),330);
+  // February card spending splits by due month: due Feb 130, due Mar 330, due Apr 300.
+  assert.deepEqual(febSecond.laterStatement,{from:'2025-02-21',until:'2025-03-20',due:'2025-04-05',total:700,currentMonthTotal:300});
+  assert.equal(febPlans.find(p=>p.id===card).statement.items.filter(x=>x.spent_on.startsWith('2025-02')).reduce((sum,x)=>sum+x.amount,0),130);
   const marPlans=await statements('2025-03');
   assert.equal(marPlans.find(p=>p.id===card).nextStatement.currentMonthTotal,0);
   const marSecond=marPlans.find(p=>p.id===secondCard);

@@ -91,8 +91,9 @@ module.exports = function installFinance(app, db, session, isParent, validDate, 
     res.json(plans.map(p=>{
       const result={...p,statement:statement(p,month),canDelete:p.type==='card'&&!hasHistory(p)};
       if(p.type==='card'){
-        const next=statement(p,nextMonth);
-        result.nextStatement=next && {from:next.from,until:next.until,due:next.due,total:next.total,currentMonthTotal:next.items.filter(item=>item.spent_on.startsWith(month)).reduce((sum,item)=>sum+item.amount,0)};
+        const summarize=s=>s && {from:s.from,until:s.until,due:s.due,total:s.total,currentMonthTotal:s.items.filter(item=>item.spent_on.startsWith(month)).reduce((sum,item)=>sum+item.amount,0)};
+        result.nextStatement=summarize(statement(p,nextMonth));
+        result.laterStatement=summarize(statement(p,monthDate(month,1,2).slice(0,7)));
       }
       return result;
     }));
