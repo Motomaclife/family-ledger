@@ -67,42 +67,22 @@ function statementDetails(statement){
   return details;
 }
 function renderNextCardBreakdown(plans,month){
-  const el=$('nextCardBreakdown');
+  const el=$('nextCardBreakdown'),row=$('nextCardRow');
   if(!el)return;
   const cards=plans.filter(p=>p.type==='card');
-  if(!parent()||!cards.length||cards.some(c=>c.nextStatement===undefined||c.laterStatement===undefined)){
-    el.classList.add('hidden');el.replaceChildren();return;
+  if(!parent()||!cards.length||cards.some(c=>c.nextStatement===undefined)){
+    row.classList.add('hidden');el.replaceChildren();return;
   }
-  const cardNames=new Set(cards.map(c=>c.name));
-  const isCard=x=>x.category==='信用卡'||cardNames.has(x.payment);
-  const monthExpenses=expenses.filter(x=>x.kind!=='income'&&x.spent_on.startsWith(month));
-  const total=monthExpenses.reduce((sum,x)=>sum+x.amount,0);
-  const cardTotal=monthExpenses.filter(isCard).reduce((sum,x)=>sum+x.amount,0);
-  // Split this month's card spending by the month each statement is due.
-  const buckets=[0,0,0];
-  for(const c of cards){
-    buckets[0]+=c.statement?.items.filter(item=>item.spent_on.startsWith(month)).reduce((sum,item)=>sum+item.amount,0)||0;
-    buckets[1]+=c.nextStatement?.currentMonthTotal||0;
-    buckets[2]+=c.laterStatement?.currentMonthTotal||0;
+  let next=cards.reduce((sum,c)=>sum+(c.nextStatement?.currentMonthTotal||0),0);
+  // Offline entries are already included in the month total but not yet in the server statement.
+  for(const expense of expenses.filter(x=>x.pending&&x.kind!=='income'&&x.spent_on.startsWith(month))){
+    const card=cards.find(c=>c.nextStatement&&expense.spent_on>=c.nextStatement.from&&expense.spent_on<=c.nextStatement.until&&
+      ((expense.category==='信用卡'&&expense.subcategory===c.name)||
+       ((expense.category!=='信用卡'||!expense.subcategory)&&expense.payment===c.name)));
+    if(card)next+=expense.amount;
   }
-  // Offline entries are already in the month total but not yet in server statements.
-  for(const expense of monthExpenses.filter(x=>x.pending&&isCard(x))){
-    const card=cards.find(c=>(expense.category==='信用卡'&&expense.subcategory===c.name)||
-      ((expense.category!=='信用卡'||!expense.subcategory)&&expense.payment===c.name));
-    if(!card)continue;
-    const ranges=[card.statement,card.nextStatement,card.laterStatement];
-    const index=ranges.findIndex(r=>r&&expense.spent_on>=r.from&&expense.spent_on<=r.until);
-    if(index>=0)buckets[index]+=expense.amount;
-  }
-  const other=cardTotal-buckets.reduce((sum,n)=>sum+n,0);
-  el.replaceChildren();
-  const add=(text,sub)=>{const row=document.createElement('div');if(sub)row.className='cardSplitSub';row.textContent=text;el.append(row)};
-  add('(現金消費：'+fmt(total-cardTotal)+')');
-  add('(信用卡消費：'+fmt(cardTotal)+')');
-  add('本期帳單（本月繳）：'+fmt(buckets[0]),true);
-  add('下期帳單（下月繳）：'+fmt(buckets[1]),true);
-  if(buckets[2]+other>0)add('之後帳單：'+fmt(buckets[2]+other),true);
-  el.classList.remove('hidden');
+  el.textContent=fmt(next);
+  row.classList.remove('hidden');
 }
 function cardOverview(cards,month){
   const panel=document.createElement('div');

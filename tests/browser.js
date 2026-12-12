@@ -158,9 +158,7 @@ async function main(){
     await page.evaluate(()=>refresh());await openCards();
     const overview=page.locator('.cardOverview');
     assert.deepEqual(await overview.locator('b').allTextContents(),['NT$ 2,822','NT$ 2,822','NT$ 1,150']);
-    const split=await page.locator('#nextCardBreakdown').textContent();
-    assert(split.includes('(現金消費：NT$ 0)'));assert(split.includes('(信用卡消費：NT$ 3,272)'));
-    assert(split.includes('本期帳單（本月繳）：NT$ 2,822'));assert(split.includes('下期帳單（下月繳）：NT$ 450'));
+    assert.equal(await page.locator('#nextCardBreakdown').textContent(),'NT$ 450');
     await cardRow.getByText('下期預估 NT$ 700',{exact:false}).waitFor();
     await page.locator('.cardForecast').filter({hasText:'NT$ 450'}).getByText(m+'-11 ～ '+nextMonth+'-10').waitFor();
     assert.equal(await page.locator('#month').inputValue(),m);
