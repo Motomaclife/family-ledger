@@ -82,7 +82,7 @@ function renderNextCardBreakdown(plans,month){
     if(card)next+=expense.amount;
   }
   el.textContent=fmt(next);
-  row.classList.remove('hidden');
+  el.classList.remove('hidden');row.classList.remove('hidden');
 }
 function cardOverview(cards,month){
   const panel=document.createElement('div');
@@ -157,7 +157,7 @@ function showPlans(target,plans,month){
 const earlierSettings=window.plusRefresh;
 let settingsRevision=0;
 window.plusRefresh=async()=>{
-  $('nextCardBreakdown')?.classList.add('hidden');
+  $('nextCardRow')?.classList.add('hidden');
   const revision=++settingsRevision,user=me.id,month=$('month').value;
   await earlierSettings();
   const [allowances,plans,cardOptions]=await Promise.all([api('/api/allowances?month='+month),parent()?api('/api/finance?month='+month):[],api('/api/card-options')]);
