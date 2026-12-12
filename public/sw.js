@@ -1,8 +1,8 @@
 'use strict';
-const cacheName='ledger-shell-4-release-421';
-const assets=['/','/style.css?v=421','/months.js?v=421','/reports.js?v=421','/loan-ui.js?v=421','/settings.js?v=421','/finance-ui.js?v=421','/app.js?v=421','/catalog.js?v=421','/plus.js?v=421','/complete.js?v=421',
-  '/offline.js?v=421','/release.js?v=421','/manifest.webmanifest','/icon-180.png?v=421',
-  '/icon-192.png?v=421','/icon-512.png?v=421','/login-art.png','/hero-parent.png','/hero-child.png',
+const cacheName='ledger-shell-4-release-422';
+const assets=['/','/style.css?v=422','/months.js?v=422','/reports.js?v=422','/loan-ui.js?v=422','/settings.js?v=422','/finance-ui.js?v=422','/app.js?v=422','/catalog.js?v=422','/plus.js?v=422','/complete.js?v=422',
+  '/offline.js?v=422','/release.js?v=422','/manifest.webmanifest','/icon-180.png?v=422',
+  '/icon-192.png?v=422','/icon-512.png?v=422','/login-art.png','/hero-parent.png','/hero-child.png',
   '/dad.png','/mom.png','/eason.png','/kyle.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   await (await caches.open(cacheName)).addAll(assets.map(url=>new Request(url,{cache:'reload'})));
