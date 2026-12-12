@@ -82,7 +82,7 @@ module.exports = function installFinance(app, db, session, isParent, validDate, 
       const result={...p,statement:statement(p,month),canDelete:p.type==='card'&&!hasHistory(p)};
       if(p.type==='card'){
         const next=statement(p,nextMonth);
-        result.nextStatement=next && {from:next.from,until:next.until,total:next.total};
+        result.nextStatement=next && {from:next.from,until:next.until,total:next.total,currentMonthTotal:next.items.filter(item=>item.spent_on.startsWith(month)).reduce((sum,item)=>sum+item.amount,0)};
       }
       return result;
     }));

@@ -133,12 +133,28 @@ async function main(){
   await state(card,'inactive','deleted',409);
   await state(card,'inactive','active',200,mom);
   const febCard=(await statements('2025-02')).find(p=>p.id===card);
-  assert.deepEqual(febCard.nextStatement,{from:'2025-02-11',until:'2025-03-10',total:130});
+  assert.deepEqual(febCard.nextStatement,{from:'2025-02-11',until:'2025-03-10',total:130,currentMonthTotal:130});
   const paidCard=await statement(card);
   assert.equal(paidCard.paid,260);
   assert.deepEqual(paidCard.items.map(x=>[x.spent_on,x.amount,x.owner]),[['2025-02-10',130,'媽媽'],['2025-01-11',130,'媽媽']]);
   assert.equal(paidCard.items.reduce((sum,x)=>sum+x.amount,0),paidCard.total);
   assert.deepEqual((await statements('2025-03')).find(p=>p.id===card).statement.items.map(x=>x.spent_on),['2025-02-11']);
+  const secondCard=(await requestPlan('card',{name:'中信石油',start:'2025-01-21',end:'2025-02-20',due_day:5})).body.id;
+  for(const [payment,spent_on,amount] of [
+    ['中信石油','2025-02-20',200], // 結帳日當天：本期
+    ['中信石油','2025-02-21',300], // 結帳日後：下期，且屬於 2 月支出
+    ['中信石油','2025-03-05',400], // 下期帳單，但不屬於 2 月支出
+    ['現金','2025-02-25',500] // 非信用卡：不計入
+  ])await api('expenses',{cookie:mom,method:'POST',body:{...purchase,payment,spent_on,amount},status:201});
+  const febPlans=await statements('2025-02');
+  const febSecond=febPlans.find(p=>p.id===secondCard);
+  assert.deepEqual(febSecond.nextStatement,{from:'2025-02-21',until:'2025-03-20',total:700,currentMonthTotal:300});
+  assert.equal(febPlans.filter(p=>p.type==='card').reduce((sum,p)=>sum+(p.nextStatement?.currentMonthTotal||0),0),430);
+  const marPlans=await statements('2025-03');
+  assert.equal(marPlans.find(p=>p.id===card).nextStatement.currentMonthTotal,0);
+  assert.equal(marPlans.find(p=>p.id===secondCard).nextStatement.currentMonthTotal,0);
+  assert.equal((await statements('2025-01')).find(p=>p.id===card).nextStatement.currentMonthTotal,130);
+  console.log('PASS 本月支出下期信用卡子集：跨結帳日、多張卡、現金排除、下月初不混入及月份切換');
   const blank={name:'測試卡',start:'2025-01-01',end:'2025-01-31',due_day:16};
   const empty=(await requestPlan('card',blank)).body.id;
   await state(empty,'active','deleted');

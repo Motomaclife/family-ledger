@@ -21,10 +21,17 @@ body[data-theme="金幣"] .card { background: #fffdf3; border-color: #f5d786; }
 
 #detailLabel[hidden]{display:none}
 
-.cashflow { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:10px 0; }
-.cashflow strong { display:block; font-size:clamp(14px,3.8vw,20px); overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.cashflow { margin:8px 0 12px; font-variant-numeric:tabular-nums; }
+.cashBalance small,.cashPair small { display:block; color:#8b7065; font-size:12px; }
+.cashBalance { padding-bottom:12px; border-bottom:1px solid #f0d8d2; }
+.cashBalance strong { display:block; font-size:32px; line-height:1.25; overflow-wrap:anywhere; }
+.cashPair { display:grid; grid-template-columns:1fr 1fr; gap:16px; padding-top:12px; }
+.cashPair>div+div { border-left:1px solid #f0d8d2; padding-left:16px; }
+.cashPair strong { display:block; font-size:19px; line-height:1.35; overflow-wrap:anywhere; }
 #monthIncome { color:#27634e; }
-.cashflow #total,.cashflow .negative { color:#ac4058; }
+.cashflow #total { color:#ac4058; }
+.nextCardLine { margin-top:3px; font-size:12px; color:#8b7065; }
+.cashflow .negative { color:#ac4058; }
 
 #reportTabs { display:flex; flex-wrap:wrap; gap:6px }
 #reportTabs button { flex:1; min-width:85px; padding:9px 5px; background:#f9e9e7; color:#613c39 }
@@ -75,3 +82,4 @@ dialog button{margin:3px}
 .queryMonth button,.queryMonth input{box-sizing:border-box;margin:0;min-width:0;width:100%;padding:4px 2px;height:44px;text-align:center;font-size:16px}
 .queryMonth button:first-child,.queryMonth button:nth-child(3){font-size:24px}
 #historyPeriod{margin-bottom:12px}
+

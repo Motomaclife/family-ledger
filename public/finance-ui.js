@@ -66,6 +66,24 @@ function statementDetails(statement){
   line(details,statement.items.length?'合計 '+fmt(statement.total):'本期沒有刷卡紀錄');
   return details;
 }
+function renderNextCardBreakdown(plans,month){
+  const el=$('nextCardBreakdown');
+  if(!el)return;
+  const cards=plans.filter(p=>p.type==='card');
+  if(!parent()||!cards.length||cards.some(c=>c.nextStatement===undefined||(c.nextStatement&&c.nextStatement.currentMonthTotal===undefined))){
+    el.classList.add('hidden');el.replaceChildren();return;
+  }
+  let next=cards.reduce((sum,c)=>sum+(c.nextStatement?.currentMonthTotal||0),0);
+  // Offline entries are already included in the month total but not yet in the server statement.
+  for(const expense of expenses.filter(x=>x.pending&&x.kind!=='income'&&x.spent_on.startsWith(month))){
+    const card=cards.find(c=>c.nextStatement&&expense.spent_on>=c.nextStatement.from&&expense.spent_on<=c.nextStatement.until&&
+      ((expense.category==='信用卡'&&expense.subcategory===c.name)||
+       ((expense.category!=='信用卡'||!expense.subcategory)&&expense.payment===c.name)));
+    if(card)next+=expense.amount;
+  }
+  el.textContent='(下期信用卡：'+fmt(next)+')';
+  el.classList.remove('hidden');
+}
 function cardOverview(cards,month){
   const panel=document.createElement('div');
   panel.className='cardOverview';
@@ -139,6 +157,7 @@ function showPlans(target,plans,month){
 const earlierSettings=window.plusRefresh;
 let settingsRevision=0;
 window.plusRefresh=async()=>{
+  $('nextCardBreakdown')?.classList.add('hidden');
   const revision=++settingsRevision,user=me.id,month=$('month').value;
   await earlierSettings();
   const [allowances,plans,cardOptions]=await Promise.all([api('/api/allowances?month='+month),parent()?api('/api/finance?month='+month):[],api('/api/card-options')]);
@@ -148,6 +167,7 @@ window.plusRefresh=async()=>{
   financeChoices={'貸款':plans.filter(p=>p.type==='loan'&&p.state==='active').map(p=>p.name),'信用卡':cardOptions.filter(c=>c.state==='active').map(c=>c.name)};
   renderSubcategories();cardPayments();
   const home=$('homeFinance');home.replaceChildren();
+  renderNextCardBreakdown(plans,month);
   if(parent()){
     loanHome(home,plans,month);
     const due=plans.filter(p=>p.type==='insurance'&&p.statement?.remaining>0).sort((a,b)=>a.statement.due.localeCompare(b.statement.due));
